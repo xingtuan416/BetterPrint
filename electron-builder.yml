@@ -30,4 +30,11 @@ nsis:
   artifactName: BetterPrint-${version}-Setup.${ext}
 portable:
   artifactName: BetterPrint-${version}-Portable.${ext}
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  category: Utility
+  artifactName: BetterPrint-${version}-Linux.${ext}
 npmRebuild: false
