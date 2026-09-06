@@ -1,0 +1,66 @@
+/* ============================================================
+   打印介质样式 — 打印/导出时只输出打印预览中的纸张
+   ============================================================ */
+
+.sheet,
+.sheet .pg img {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media print {
+  /* 只保留打印浮层内容 */
+  body.printing #root > *:not(.print-overlay) {
+    display: none !important;
+  }
+
+  /* 向导卡片不参与打印输出 */
+  body.printing .print-overlay .wizard {
+    display: none !important;
+  }
+
+  body.printing .print-overlay {
+    position: static !important;
+    display: block !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+  }
+
+  body.printing .print-overlay .overlay-head {
+    display: none !important;
+  }
+
+  body.printing .print-overlay .preview-scroll {
+    overflow: visible !important;
+    padding: 0 !important;
+    filter: none !important;
+  }
+
+  /* 灰度打印：由内联 filter 承担，此处恢复容器但不影响内容 */
+  body.printing .print-overlay .sheet-label {
+    display: none !important;
+  }
+
+  body.printing .print-overlay .sheet-scale {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  body.printing .print-overlay .sheet {
+    transform: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  body.printing .print-overlay .sheet:last-of-type {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}

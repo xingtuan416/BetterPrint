@@ -1,0 +1,33 @@
+appId: com.betterprint.app
+productName: BetterPrint
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!docs/*'
+asar: true
+extraResources:
+  - from: build/icon.ico
+    to: icon.ico
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BetterPrint
+  artifactName: BetterPrint-${version}-Setup.${ext}
+portable:
+  artifactName: BetterPrint-${version}-Portable.${ext}
+npmRebuild: false
