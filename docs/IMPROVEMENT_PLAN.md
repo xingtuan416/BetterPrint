@@ -29,7 +29,10 @@
 
 **验收**：`npm run dist` 后，`dist/*.exe` 的文件图标和安装界面都是新图标。
 
-### - [ ] P0-2 上线前三个卫生修复（1h）
+### - [x] P0-2 上线前三个卫生修复（1h）
+
+> ✅ 已完成（2026-09-06）：单实例锁（二次启动唤起已有窗口）、Blob URL 统一回收
+> （订阅式：当前页面 + 撤销/重做历史不再引用的位图立即 revokeObjectURL）、typecheck 已进 CI。
 
 **单实例锁**（防双开互踩设置/最近文件）—— `src/main/index.ts`：
 
@@ -82,16 +85,20 @@ win:
 
 **验收**：`npm run dist` 产出 `BetterPrint-1.0.0-Setup.exe` 和 `BetterPrint-1.0.0.exe`（绿色单文件）。
 
-### - [ ] P0-4 LICENSE 与仓库元信息（0.5h）
+### - [x] P0-4 LICENSE 与仓库元信息（0.5h）
 
-- 根目录加 MIT `LICENSE`（年 = 2026，作者写你的 GitHub ID）；
+> ✅ 已完成（2026-09-06）：LICENSE 已采用 **GPL-3.0**（官方全文），作者署名 **xingtuan**
+> （package.json author 已同步，SPDX：GPL-3.0-or-later）。README License 区已更新。
+
+仓库元信息（GitHub 网页操作，仓库创建后填写）：
 - 建议的仓库描述（GitHub About）：
   `没有双面打印机？跟着提示翻面即可双面打印。Electron 打印助手：小册子 / 书页 / 试卷版式，本地处理不上传。`
 - topics：`electron` `printing` `duplex-printing` `booklet` `imposition` `windows` `pdf` `docx` `printer`
 
-### - [ ] P0-5 git 初始化与推送（0.5h）
+### - [x] P0-5 git 初始化与推送（0.5h）
 
-当前目录还不是 git 仓库（`.gitignore` 已备好）：
+> ✅ 全部完成（2026-09-06）：仓库已创建并推送 —— https://github.com/wezzs0406/BetterPrint
+> main 分支 + v1.0.0 tag 均已推送，仓库描述与 topics 请在 GitHub 网页侧栏补全。
 
 ```bash
 git init
@@ -109,9 +116,11 @@ git push -u origin main
 
 **验收**：GitHub 页面能看到 README 渲染、代码、且无多余构建产物。
 
-### - [ ] P0-6 GitHub Actions 三平台自动发布（1h）
+### - [x] P0-6 GitHub Actions 三平台自动发布（1h）
 
-新建 `.github/workflows/release.yml`：
+> ✅ 已完成（2026-09-06）：`.github/workflows/release.yml` 已创建（三平台矩阵、
+> tag 触发、typecheck + 构建 + electron-builder --publish、contents: write 权限）。
+> 原始内容如下，推送后可在 Actions 页查看：
 
 ```yaml
 name: Release
@@ -148,10 +157,10 @@ jobs:
 
 ### - [ ] P0-7 首个 Release（0.5h）
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+> ✅ 已发布（2026-09-06）：https://github.com/wezzs0406/BetterPrint/releases/tag/v1.0.0
+> 三平台 CI 构建成功，产物：Setup.exe / Portable.exe / arm64.dmg / AppImage + 自动更新元数据。
+> 期间修复：Linux 默认 target 含 snap 但 runner 无 snapcraft → 改为仅 AppImage；矩阵关闭 fail-fast。
+> 待改进：macOS 仅 arm64（可在矩阵中加 macos-13 获得 Intel 包）；签名未配置。
 
 Release notes 模板：
 
