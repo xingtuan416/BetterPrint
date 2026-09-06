@@ -28,7 +28,9 @@ BetterPrint 是一款 Windows 桌面应用，解决的是一件具体的事：**
 
 ## 它是这样工作的
 
-<!-- 已就位：docs/images/step-1~3.png（向导三步截图）。可选增强：录制 demo.gif 放本节开头，分镜见 docs/IMPROVEMENT_PLAN.md P1-1。 -->
+<p align="center">
+  <img src="docs/images/demo.gif" width="720" alt="双面打印向导演示：打正面 → 提醒翻面 → 自动打反面" />
+</p>
 
 <div align="center">
 <table>
