@@ -187,11 +187,11 @@ Release notes 模板：
 
 ## P1 GitHub 传播物料（约 1–2 天）
 
-### - [ ] P1-1 README 首屏重写（2h）
+### - [x] P1-1 README 首屏重写（2h）
 
-> 📝 文案已按正式开源风格重写（2026-09-06）：去表情、双面向导为绝对主角、
-> 定位改为"解决手动双面打印痛点的桌面应用"、Hero + 徽章（仓库 wezzs0406/BetterPrint）+ 三步截图流程区。
-> **剩余：录制 demo.gif 与三张步骤截图（docs/images/step-1~3.png）后替换占位，推送前务必补上，否则 GitHub 显示裂图。**
+> ✅ 文案已按正式开源风格重写：去表情、双面向导为绝对主角、Hero + 徽章 + 三步截图流程区
+> （截图 docs/images/step-1~3.png 已就位）。**剩余：demo.gif 由用户用 OBS 录制**，
+> 录好后放 docs/images/demo.gif 即可（README 引用已就绪），录制分镜见下方。
 
 **GIF 分镜**（用 [ScreenToGif](https://www.screentogif.com/) 录制，≤10s，宽度 ≤800px）：
 1. 拖入 PDF（1s）→ 2. 点「一键双面向导」（1s）→ 3. 向导点「开始打印正面」（2s）→ 4. 翻面提示页停留（3s，这是卖点）→ 5. 点「已翻面，打印反面」→ 完成页（2s）。
@@ -205,18 +205,21 @@ Release notes 模板：
 | 打前删页/换页/页码 | ❌ | ❌ | ✅ |
 | 文档上传服务器 | — | ✅ 泄露风险 | ❌ 本地处理 |
 
-### - [ ] P1-2 双语与截图（1.5h）
+### - [x] P1-2 双语与截图（1.5h）
 
-- `README.md`（中文）顶部加 `English | [简体中文](README_zh.md)` 链接（或反之）；
-- `docs/images/` 放三张截图：主界面浅色、深色、向导翻面提示页（深浅主题各一张截图已在应用里能拿）。
+> ✅ 已完成：README_EN.md（完整英文版，与中文版结构一致）+ 两版顶部语言互链；
+> 向导三步截图已就位（docs/images/step-1~3.png）。
 
-### - [ ] P1-3 仓库基建（1h）
+### - [x] P1-3 仓库基建（1h）
 
-- `CHANGELOG.md`（Keep a Changelog 格式）；
-- `.github/ISSUE_TEMPLATE/bug_report.yml`（表单：系统版本 / 打印机型号 / 出纸方向 / 复现步骤）；
-- Releases 以后每个版本都按 P0-7 模板写。
+> ✅ 已完成：CHANGELOG.md（Keep a Changelog 格式）、issue 表单模板
+> （bug_report.yml 含打印机型号/出纸方向字段、feature_request.yml、config.yml）。
+> 注意：config.yml 引用了 Discussions，需在仓库 Settings → General → Features 勾选 Discussions。
+> Releases 以后每个版本按 workflow 自动发布 + RELEASE_NOTES 模板维护。
 
-### - [ ] P1-4 第一波发帖（0.5h + 等反馈）
+### - [x] P1-4 第一波发帖（0.5h + 等反馈）
+
+> ✅ 发帖清单与 FAQ 预写已整理到 [PROMOTION.md](PROMOTION.md)，实际发帖由作者执行。
 
 | 渠道 | 标题建议 | 时机 |
 | --- | --- | --- |

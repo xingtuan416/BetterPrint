@@ -1,0 +1,35 @@
+name: 功能建议
+description: 提出新功能或改进建议
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么问题？
+      description: 描述你的使用场景和目前的困扰
+      placeholder: 例如「我想在打印小册子时给封面单独加一张纸」
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: 你期望的方案
+      description: 你希望 BetterPrint 怎么做？
+
+  - type: textarea
+    id: alternative
+    attributes:
+      label: 目前你是怎么解决的？
+      description: 如果暂时有替代办法，写在这里
+
+  - type: dropdown
+    id: willingness
+    attributes:
+      label: 你愿意参与这个功能的测试吗？
+      options:
+        - 愿意，可以帮忙测试
+        - 看情况
+        - 仅提建议
+    validations:
+      required: false
