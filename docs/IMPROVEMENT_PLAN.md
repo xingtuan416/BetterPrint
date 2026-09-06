@@ -189,9 +189,8 @@ Release notes 模板：
 
 ### - [x] P1-1 README 首屏重写（2h）
 
-> ✅ 文案已按正式开源风格重写：去表情、双面向导为绝对主角、Hero + 徽章 + 三步截图流程区
-> （截图 docs/images/step-1~3.png 已就位）。**剩余：demo.gif 由用户用 OBS 录制**，
-> 录好后放 docs/images/demo.gif 即可（README 引用已就绪），录制分镜见下方。
+> ✅ 全部完成（2026-09-06）：文案重写 + 三步截图（step-1~3.png）+ 演示动图（demo.gif，
+> 800px/10fps/7.6MB，由用户 OBS 实拍视频经 Python 抽帧合成）。README 引用已就绪。
 
 **GIF 分镜**（用 [ScreenToGif](https://www.screentogif.com/) 录制，≤10s，宽度 ≤800px）：
 1. 拖入 PDF（1s）→ 2. 点「一键双面向导」（1s）→ 3. 向导点「开始打印正面」（2s）→ 4. 翻面提示页停留（3s，这是卖点）→ 5. 点「已翻面，打印反面」→ 完成页（2s）。
