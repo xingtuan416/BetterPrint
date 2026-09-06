@@ -22,6 +22,7 @@ export default function App() {
       if (
         state.theme !== prev.theme ||
         state.printSettings !== prev.printSettings ||
+        state.appPrefs !== prev.appPrefs ||
         state.recents !== prev.recents
       ) {
         window.clearTimeout(saveTimer)
@@ -41,6 +42,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
+
+  // 系统以文件方式打开（双击 / 右键打开方式 / 命令行）→ 自动导入
+  useEffect(() => {
+    return window.api.onOpenFiles((paths) => {
+      if (paths.length > 0) void useDocStore.getState().importPaths(paths)
+    })
+  }, [])
 
   // 全局快捷键
   useEffect(() => {

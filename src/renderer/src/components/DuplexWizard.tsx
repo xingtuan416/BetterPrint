@@ -18,6 +18,8 @@ interface DuplexWizardProps {
   sheetsCount: number
   /** 打印执行器：由 PrintPreview 提供（控制分批 DOM 与 printing 类） */
   onPrintBatch: (batch: 'front' | 'back' | 'all', reverse?: boolean) => Promise<void>
+  /** 补打：第 n（1 起）张纸的正面 / 反面 */
+  onReprint: (n: number, side: 'front' | 'back') => Promise<void>
   onDone: () => void
 }
 
@@ -66,7 +68,7 @@ function InkLines() {
  * 单面打印机无法自动双面，向导把打印任务拆成「正面批 → 翻面 → 反面批」，
  * 自动处理正逆序，全程无需在系统打印对话框里做任何设置。
  */
-export function DuplexWizard({ mode, modeName, sheetsCount, onPrintBatch, onDone }: DuplexWizardProps) {
+export function DuplexWizard({ mode, modeName, sheetsCount, onPrintBatch, onReprint, onDone }: DuplexWizardProps) {
   const settings = useUiStore((s) => s.printSettings)
   const update = useUiStore((s) => s.updatePrint)
   const toast = useUiStore((s) => s.toast)
@@ -75,6 +77,9 @@ export function DuplexWizard({ mode, modeName, sheetsCount, onPrintBatch, onDone
   const [printers, setPrinters] = useState<PrinterInfo[]>([])
   const [printer, setPrinter] = useState<string>(settings.printerName)
   const [errText, setErrText] = useState<string | null>(null)
+  const [reprintNo, setReprintNo] = useState(1)
+  const [reprintSide, setReprintSide] = useState<'front' | 'back'>('front')
+  const [reprinting, setReprinting] = useState(false)
 
   const fronts = Math.ceil(sheetsCount / 2)
   const backs = Math.floor(sheetsCount / 2)
@@ -183,7 +188,9 @@ export function DuplexWizard({ mode, modeName, sheetsCount, onPrintBatch, onDone
             </div>
 
             {settings.copies > 1 && (
-              <p className="wiz-note">打印份数 {settings.copies} 份：每份完整走一遍「正面 → 翻面 → 反面」。</p>
+              <p className="wiz-note">
+                打印 {settings.copies} 份：将先连续打完全部正面，翻面后连续打完反面，请按份数顺序理齐纸张。
+              </p>
             )}
             {errText && <p className="wiz-error"><Icon name="alert" size={13} /> {errText}</p>}
 
@@ -281,6 +288,46 @@ export function DuplexWizard({ mode, modeName, sheetsCount, onPrintBatch, onDone
                   : '理齐纸张即可。'}
             </p>
             <p className="wiz-note">如果反面打错了，可以在预览里重新走一遍向导，只补打需要的部分。</p>
+
+            {!singleFace && (
+              <div className="wiz-field">
+                <label>卡纸或某一张打坏了？补打</label>
+                <div className="reprint-row">
+                  <span>第</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={sheetsCount}
+                    value={reprintNo}
+                    onChange={(e) => setReprintNo(Math.min(sheetsCount, Math.max(1, Number(e.target.value) || 1)))}
+                  />
+                  <span>张纸的</span>
+                  <div className="seg" style={{ width: 150 }}>
+                    <button className={reprintSide === 'front' ? 'active' : ''} onClick={() => setReprintSide('front')}>
+                      正面
+                    </button>
+                    <button className={reprintSide === 'back' ? 'active' : ''} onClick={() => setReprintSide('back')}>
+                      反面
+                    </button>
+                  </div>
+                  <button
+                    className="wiz-btn ghost"
+                    disabled={reprinting}
+                    onClick={async () => {
+                      setReprinting(true)
+                      try {
+                        await onReprint(reprintNo, reprintSide)
+                      } finally {
+                        setReprinting(false)
+                      }
+                    }}
+                  >
+                    {reprinting ? '正在发送…' : '补打'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="wiz-actions">
               <button className="wiz-btn primary" onClick={onDone}>
                 好了，关闭向导

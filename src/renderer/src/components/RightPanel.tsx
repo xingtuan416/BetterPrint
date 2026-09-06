@@ -70,6 +70,8 @@ export function RightPanel() {
   const settings = useUiStore((s) => s.printSettings)
   const update = useUiStore((s) => s.updatePrint)
   const setMode = useUiStore((s) => s.setMode)
+  const appPrefs = useUiStore((s) => s.appPrefs)
+  const setAppPref = useUiStore((s) => s.setAppPref)
   const openPrintPreview = useUiStore((s) => s.openPrintPreview)
   const selectedCount = useDocStore((s) => s.selectedIds.length)
   const pageCount = useDocStore((s) => s.pages.length)
@@ -276,6 +278,24 @@ export function RightPanel() {
             </Field>
           </>
         )}
+
+        <div className="panel-title" style={{ paddingLeft: 4 }}>体验</div>
+
+        <SwitchRow
+          label="导入后自动打开双面向导"
+          on={appPrefs.autoWizard}
+          onChange={(v) => setAppPref({ autoWizard: v })}
+        />
+
+        <SwitchRow
+          label="用本机 Office/WPS 转换 Word（更精确）"
+          on={appPrefs.useOfficeConvert}
+          onChange={(v) => setAppPref({ useOfficeConvert: v })}
+        />
+        <div style={{ fontSize: 10.5, color: 'var(--text-3)', lineHeight: 1.6, margin: '-6px 0 13px' }}>
+          开启后 .docx 将调用本机 Word/WPS/LibreOffice 转换为 PDF 再打印，版式与 Word 原生输出一致，但导入变慢。
+          .doc / .xls / .ppt 等老格式始终走本机转换，未安装组件时会提示。
+        </div>
 
         <div className="panel-title" style={{ paddingLeft: 4 }}>输出</div>
 

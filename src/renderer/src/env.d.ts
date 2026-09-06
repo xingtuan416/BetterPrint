@@ -24,6 +24,19 @@ interface AppApi {
   openFiles(): Promise<string[]>
   pathForFile(file: File): string
   readFile(path: string): Promise<FileReadResult>
+  detectConverters(): Promise<{
+    word: boolean
+    excel: boolean
+    powerPoint: boolean
+    wpsWriter: boolean
+    wpsSpreadsheet: boolean
+    wpsPresentation: boolean
+    libreOffice: boolean
+  }>
+  /** 转换任意可支持的 Office 文档为 PDF，返回 PDF 数据 */
+  convertToPdfBuffer(name: string, data: Uint8Array): Promise<{ data: Uint8Array }>
+  /** 系统以文件方式打开（双击/右键打开方式）时通知渲染进程 */
+  onOpenFiles(cb: (paths: string[]) => void): () => void
 
   // 打印与导出
   listPrinters(): Promise<{ name: string; description: string; status: number; isDefault: boolean }[]>

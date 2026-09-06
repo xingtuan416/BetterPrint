@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu } from 'electron'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { registerIpc } from './ipc'
 
@@ -9,6 +10,20 @@ function iconPath(): string {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'icon.ico')
     : path.join(app.getAppPath(), 'build', 'icon.ico')
+}
+
+const OPEN_EXTS = new Set(['.pdf', '.docx', '.doc', '.xls', '.xlsx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.webp'])
+
+/** 从命令行参数中提取被打开的文档路径（双击文件 / 右键打开方式） */
+function filesFromArgv(argv: string[]): string[] {
+  return argv
+    .filter((a) => !a.startsWith('-') && OPEN_EXTS.has(path.extname(a).toLowerCase()) && existsSync(a))
+}
+
+/** 把文件路径列表推给渲染进程导入 */
+function sendOpenFiles(win: BrowserWindow | null, files: string[]): void {
+  if (!win || files.length === 0) return
+  win.webContents.send('app:openFiles', files)
 }
 
 function createWindow(): void {
@@ -32,7 +47,12 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    mainWindow?.show()
+    // 启动参数里带了文档（双击文件 / 命令行）→ 自动导入
+    const files = filesFromArgv(process.argv)
+    if (files.length > 0) sendOpenFiles(mainWindow, files)
+  })
   mainWindow.on('maximize', () => mainWindow?.webContents.send('win:state', true))
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:state', false))
   mainWindow.on('closed', () => {
@@ -46,17 +66,22 @@ function createWindow(): void {
   }
 }
 
-// 单实例锁：二次启动时唤起已有窗口
+// 单实例锁：二次启动时唤起已有窗口，并转发被打开的文档
 const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
     const win = BrowserWindow.getAllWindows()[0]
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.focus()
-    }
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.focus()
+    sendOpenFiles(win, filesFromArgv(argv))
+  })
+
+  // macOS：Finder 双击文件
+  app.on('open-file', (_e, filePath) => {
+    if (mainWindow) sendOpenFiles(mainWindow, [filePath])
   })
 
   app.whenReady().then(() => {

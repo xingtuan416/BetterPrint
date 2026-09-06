@@ -12,7 +12,7 @@ const MM_PX = 96 / 25.4
 
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
-type PrintBatch = 'front' | 'back' | 'all'
+type PrintBatch = 'front' | 'back' | 'all' | 'single'
 
 /**
  * 打印预览浮层：预览 imposition 结果，并承载打印执行器。
@@ -29,7 +29,12 @@ export function PrintPreview() {
 
   const [zoom, setZoom] = useState(72)
   const [wizardOpen, setWizardOpen] = useState(false)
-  const [printingBatch, setPrintingBatch] = useState<{ batch: PrintBatch; reverse: boolean } | null>(null)
+  const [printingBatch, setPrintingBatch] = useState<{
+    batch: PrintBatch
+    reverse: boolean
+    /** batch = single 时的纸张下标（0 起） */
+    sheetIndex?: number
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   const printDoneOff = useRef<(() => void) | null>(null)
 
@@ -41,9 +46,13 @@ export function PrintPreview() {
   /** 页面 id → 文档顺序（用于页码编号） */
   const docIndex = useMemo(() => new Map(pages.map((p, i) => [p.id, i + 1])), [pages])
 
-  /** 分批打印时实际渲染的纸张（正面=偶数序，反面=奇数序，可逆序） */
+  /** 分批打印时实际渲染的纸张（正面=偶数序，反面=奇数序，可逆序；single=指定一张） */
   const visibleSheets = useMemo<Sheet[]>(() => {
     if (!printingBatch || printingBatch.batch === 'all') return sheets
+    if (printingBatch.batch === 'single') {
+      const idx = Math.min(Math.max(0, printingBatch.sheetIndex ?? 0), sheets.length - 1)
+      return [sheets[idx]]
+    }
     const picked = sheets.filter((_, i) => (printingBatch.batch === 'front' ? i % 2 === 0 : i % 2 === 1))
     return printingBatch.reverse ? [...picked].reverse() : picked
   }, [sheets, printingBatch])
@@ -75,8 +84,12 @@ export function PrintPreview() {
         : ''
 
   /** 打印执行器：只渲染目标批次纸张后发送到打印机（无打印机时走系统对话框） */
-  const printBatch = async (batch: PrintBatch, reverse = false): Promise<void> => {
-    setPrintingBatch({ batch, reverse })
+  const printBatch = async (
+    batch: PrintBatch,
+    reverse = false,
+    sheetIndex?: number
+  ): Promise<void> => {
+    setPrintingBatch({ batch, reverse, sheetIndex })
     document.body.classList.add('printing')
     await delay(500)
     try {
@@ -90,6 +103,14 @@ export function PrintPreview() {
       document.body.classList.remove('printing')
       setPrintingBatch(null)
     }
+  }
+
+  /** 补打：第 n（1 起）张纸的正面 / 反面 */
+  const printSingleSheet = async (n: number, side: 'front' | 'back'): Promise<void> => {
+    const clamped = Math.min(Math.max(1, Math.round(n)), sheets.length)
+    const sheetIndex = (clamped - 1) * 2 + (side === 'back' ? 1 : 0)
+    await printBatch('single', false, Math.min(sheetIndex, sheets.length * 2 - 1))
+    toast('success', `已发送补打：第 ${clamped} 张纸的${side === 'front' ? '正面' : '反面'}`)
   }
 
   const doExport = async (): Promise<void> => {
@@ -124,6 +145,7 @@ export function PrintPreview() {
           modeName={MODE_NAMES[settings.mode]}
           sheetsCount={sheets.length}
           onPrintBatch={printBatch}
+          onReprint={printSingleSheet}
           onDone={() => setWizardOpen(false)}
         />
       )}

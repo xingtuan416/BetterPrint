@@ -12,6 +12,24 @@ asar: true
 extraResources:
   - from: build/icon.ico
     to: icon.ico
+  - from: resources/scripts/convert.ps1
+    to: scripts/convert.ps1
+fileAssociations:
+  - ext: pdf
+    name: PDF 文档
+    mimeType: application/pdf
+  - ext: docx
+    name: Word 文档
+  - ext: doc
+    name: Word 97-2003 文档
+  - ext: xls
+    name: Excel 97-2003 表格
+  - ext: xlsx
+    name: Excel 表格
+  - ext: ppt
+    name: PowerPoint 97-2003 演示
+  - ext: pptx
+    name: PowerPoint 演示
 win:
   target:
     - target: nsis

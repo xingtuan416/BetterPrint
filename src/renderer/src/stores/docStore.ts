@@ -223,7 +223,9 @@ export const useDocStore = create<DocState>((set, get) => ({
     if (index === -1) return
     try {
       const data = new Uint8Array(await file.arrayBuffer())
-      const { kind, pages: newPages } = await loadDocument(file.name, data)
+      const { kind, pages: newPages } = await loadDocument(file.name, data, {
+        officeConvert: useUiStore.getState().appPrefs.useOfficeConvert
+      })
       const replacement = newPages[0]
       const source: SourceFile = {
         id: replacement.sourceId,
@@ -258,7 +260,9 @@ export const useDocStore = create<DocState>((set, get) => ({
       const newSources: SourceFile[] = []
       const newPages: PageItem[] = []
       for (const item of items) {
-        const { kind, pages } = await loadDocument(item.name, item.data)
+        const { kind, pages } = await loadDocument(item.name, item.data, {
+          officeConvert: useUiStore.getState().appPrefs.useOfficeConvert
+        })
         newSources.push({
           id: pages[0].sourceId,
           name: item.name,
@@ -394,6 +398,9 @@ async function importItems(
   if (items.length === 0) return
   const ui = useUiStore.getState()
   const state = get()
+  /** 导入前任务是否为空（决定导入后是否自动弹向导） */
+  const wasEmpty = state.pages.length === 0
+  const officeConvert = ui.appPrefs.useOfficeConvert
 
   // 重复导入检测（路径+大小）
   const dupSet = new Set(
@@ -416,9 +423,17 @@ async function importItems(
 
   for (let i = 0; i < fresh.length; i++) {
     const item = fresh[i]
-    set({ importing: { label: `正在渲染 ${item.name}`, current: i, total: fresh.length } })
+    // doc/xls/ppt 及开启精确渲染的 docx 需要本机组件转换，耗时较长
+    const needsConvert = /\.(doc|xls|xlsx|ppt|pptx)$/i.test(item.name) || (/\.docx$/i.test(item.name) && officeConvert)
+    set({
+      importing: {
+        label: needsConvert ? `正在调用本机 Office/WPS 转换 ${item.name}（可能需要数十秒）` : `正在渲染 ${item.name}`,
+        current: i,
+        total: fresh.length
+      }
+    })
     try {
-      const { kind, pages: filePages } = await loadDocument(item.name, item.data)
+      const { kind, pages: filePages } = await loadDocument(item.name, item.data, { officeConvert })
       const source: SourceFile = {
         id: filePages[0].sourceId,
         name: item.name,
@@ -449,6 +464,8 @@ async function importItems(
   if (addedPages.length > 0) {
     const fileCount = addedSources.length
     ui.toast('success', `已导入 ${fileCount} 个文件，共 ${addedPages.length} 页`)
+    // 拖入即向导：空任务首次导入后直接进入双面向导
+    if (wasEmpty && ui.appPrefs.autoWizard) ui.openPrintPreview(true)
   }
   for (const msg of failed) ui.toast('error', msg)
   if (dupSet.size > 0) ui.toast('info', `${dupSet.size} 个文件已在任务中，已跳过`)

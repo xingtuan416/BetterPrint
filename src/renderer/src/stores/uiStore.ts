@@ -32,9 +32,23 @@ export interface RecentFile {
   path: string
 }
 
+/** 应用偏好（独立于打印版式参数） */
+export interface AppPrefs {
+  /** 导入完成后自动打开双面向导（仅任务从空开始时） */
+  autoWizard: boolean
+  /** .docx 改用本机 Office/WPS 转换为 PDF（更精确，较慢） */
+  useOfficeConvert: boolean
+}
+
+export const DEFAULT_APP_PREFS: AppPrefs = {
+  autoWizard: true,
+  useOfficeConvert: false
+}
+
 interface UiState {
   theme: 'dark' | 'light'
   printSettings: PrintSettings
+  appPrefs: AppPrefs
   recents: RecentFile[]
   /** 设置是否已从磁盘加载完成 */
   hydrated: boolean
@@ -53,6 +67,7 @@ interface UiState {
   updatePrint(partial: Partial<PrintSettings>): void
   setMode(mode: PrintMode): void
   setPrintSettings(settings: PrintSettings): void
+  setAppPref(partial: Partial<AppPrefs>): void
   hydrate(data: unknown): void
   addRecent(path: string, name: string): void
   removeRecent(path: string): void
@@ -69,6 +84,7 @@ let toastSeq = 1
 export const useUiStore = create<UiState>((set, get) => ({
   theme: 'light',
   printSettings: DEFAULT_PRINT_SETTINGS,
+  appPrefs: DEFAULT_APP_PREFS,
   recents: [],
   hydrated: false,
   printPreviewOpen: false,
@@ -86,6 +102,8 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   setPrintSettings: (printSettings) => set({ printSettings }),
 
+  setAppPref: (partial) => set({ appPrefs: { ...get().appPrefs, ...partial } }),
+
   hydrate: (data) => {
     if (!data || typeof data !== 'object') {
       set({ hydrated: true })
@@ -94,6 +112,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     const d = data as {
       theme?: 'dark' | 'light'
       printSettings?: Partial<PrintSettings>
+      appPrefs?: Partial<AppPrefs>
       recents?: RecentFile[]
     }
     set({
@@ -103,6 +122,7 @@ export const useUiStore = create<UiState>((set, get) => ({
         ...d.printSettings,
         pageNumbers: { ...DEFAULT_PRINT_SETTINGS.pageNumbers, ...d.printSettings?.pageNumbers }
       },
+      appPrefs: { ...DEFAULT_APP_PREFS, ...d.appPrefs },
       recents: Array.isArray(d.recents) ? d.recents.slice(0, 10) : [],
       hydrated: true
     })
@@ -140,6 +160,7 @@ export function serializeSettings(state: UiState): unknown {
   return {
     theme: state.theme,
     printSettings: state.printSettings,
+    appPrefs: state.appPrefs,
     recents: state.recents
   }
 }

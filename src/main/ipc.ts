@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { convertToPdfBuffer, detectConverters } from './convert'
 
 function settingsPath(): string {
   return path.join(app.getPath('userData'), 'betterprint-settings.json')
@@ -27,9 +28,14 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       buttonLabel: '导入',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '支持的文档（PDF / Word / 图片）', extensions: ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp'] },
+        {
+          name: '支持的文档（PDF / Word / 表格 / 演示 / 图片）',
+          extensions: ['pdf', 'docx', 'doc', 'xls', 'xlsx', 'ppt', 'pptx', 'png', 'jpg', 'jpeg', 'webp']
+        },
         { name: 'PDF 文档', extensions: ['pdf'] },
-        { name: 'Word 文档', extensions: ['docx'] },
+        { name: 'Word 文档', extensions: ['docx', 'doc'] },
+        { name: '表格', extensions: ['xls', 'xlsx'] },
+        { name: '演示文稿', extensions: ['ppt', 'pptx'] },
         { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }
       ]
     })
@@ -45,6 +51,12 @@ export function registerIpc(getWin: () => BrowserWindow | null): void {
       size: stat.size,
       data: new Uint8Array(buf)
     }
+  })
+
+  // ── 文档转换（doc/xls/ppt 全家桶，走本机 Office/WPS/LibreOffice）──
+  ipcMain.handle('convert:detect', () => detectConverters())
+  ipcMain.handle('convert:toPdfBuffer', (_e, name: string, data: Uint8Array) => {
+    return convertToPdfBuffer(name, data)
   })
 
   // ── 打印与导出 ────────────────────────────────────────────
