@@ -23,7 +23,7 @@ BetterPrint 是一款 Windows 桌面应用，解决单面打印机（无自动�
 | `BetterPrint-1.0.0-arm64-Portable.exe` | Windows 免安装版（ARM） |
 | `BetterPrint-1.0.0-arm64.dmg` | macOS（Apple Silicon M 系列） |
 | `BetterPrint-1.0.0-x64.dmg` | macOS（Intel） |
-| `BetterPrint-1.0.0-x64-Linux.AppImage` | Linux x64 |
+| `BetterPrint-1.0.0-x86_64-Linux.AppImage` | Linux x86_64 |
 | `BetterPrint-1.0.0-arm64-Linux.AppImage` | Linux ARM64 |
 
 ### 使用提示

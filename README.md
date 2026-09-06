@@ -71,7 +71,7 @@ BetterPrint 是一款 Windows 桌面应用，解决的是一件具体的事：**
 | `BetterPrint-x.x.x-arm64-Portable.exe` | Windows 免安装版（ARM） |
 | `BetterPrint-x.x.x-arm64.dmg` | macOS（Apple Silicon） |
 | `BetterPrint-x.x.x-x64.dmg` | macOS（Intel） |
-| `BetterPrint-x.x.x-x64-Linux.AppImage` | Linux x64 |
+| `BetterPrint-x.x.x-x86_64-Linux.AppImage` | Linux x86_64 |
 | `BetterPrint-x.x.x-arm64-Linux.AppImage` | Linux ARM64 |
 
 文档全程本地处理，不上传任何内容。
