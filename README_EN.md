@@ -28,6 +28,10 @@ The traditional way means calculating page order yourself, choosing between asce
 
 ## How it works
 
+<p align="center">
+  <img src="docs/images/demo.gif" width="720" alt="Duplex wizard: print fronts, flip prompt, backs print automatically" />
+</p>
+
 <div align="center">
 <table>
 <tr>
