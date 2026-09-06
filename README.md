@@ -65,10 +65,16 @@ BetterPrint 是一款 Windows 桌面应用，解决的是一件具体的事：**
 
 | 文件 | 适用 |
 | --- | --- |
-| `BetterPrint-x.x.x-Setup.exe` | Windows 10 / 11 安装版 |
-| `BetterPrint-x.x.x-Portable.exe` | Windows 免安装版，下载即用 |
+| `BetterPrint-x.x.x-x64-Setup.exe` | Windows 10 / 11 安装版（Intel / AMD） |
+| `BetterPrint-x.x.x-arm64-Setup.exe` | Windows 10 / 11 安装版（ARM） |
+| `BetterPrint-x.x.x-x64-Portable.exe` | Windows 免安装版（Intel / AMD） |
+| `BetterPrint-x.x.x-arm64-Portable.exe` | Windows 免安装版（ARM） |
+| `BetterPrint-x.x.x-arm64.dmg` | macOS（Apple Silicon） |
+| `BetterPrint-x.x.x-x64.dmg` | macOS（Intel） |
+| `BetterPrint-x.x.x-x64-Linux.AppImage` | Linux x64 |
+| `BetterPrint-x.x.x-arm64-Linux.AppImage` | Linux ARM64 |
 
-macOS 与 Linux 版本由 CI 自动构建（见路线图）。文档全程本地处理，不上传任何内容。
+文档全程本地处理，不上传任何内容。
 
 ## 更多能力
 

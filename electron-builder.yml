@@ -15,11 +15,7 @@ extraResources:
 win:
   target:
     - target: nsis
-      arch:
-        - x64
     - target: portable
-      arch:
-        - x64
 nsis:
   oneClick: false
   perMachine: false
@@ -27,14 +23,17 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: BetterPrint
-  artifactName: BetterPrint-${version}-Setup.${ext}
+  artifactName: BetterPrint-${version}-${arch}-Setup.${ext}
 portable:
-  artifactName: BetterPrint-${version}-Portable.${ext}
+  artifactName: BetterPrint-${version}-${arch}-Portable.${ext}
+mac:
+  target:
+    - target: dmg
+  category: public.app-category.productivity
+  artifactName: BetterPrint-${version}-${arch}.${ext}
 linux:
   target:
     - target: AppImage
-      arch:
-        - x64
   category: Utility
-  artifactName: BetterPrint-${version}-Linux.${ext}
+  artifactName: BetterPrint-${version}-${arch}-Linux.${ext}
 npmRebuild: false

@@ -1,10 +1,3 @@
-# Release Notes v1.0.0（草稿 — 确认后随 tag 发布）
-
-> 使用方式：执行 `git tag v1.0.0 && git push origin v1.0.0` 后，GitHub Actions 会自动创建
-> Release 草稿，将以下内容粘贴为 Release 正文（首次发布也可在 GitHub Releases 页手动编辑）。
-
----
-
 ## BetterPrint v1.0.0
 
 BetterPrint 是一款 Windows 桌面应用，解决单面打印机（无自动双面单元）的手动双面打印难题：向导自动拆分正反面，打印完正面全屏提醒翻面，反面根据打印机出纸方向自动排好顺序——跟着提示翻一次纸，即可完成双面打印。
@@ -24,8 +17,14 @@ BetterPrint 是一款 Windows 桌面应用，解决单面打印机（无自动�
 
 | 文件 | 适用 |
 | --- | --- |
-| `BetterPrint-1.0.0-Setup.exe` | Windows 10 / 11 安装版 |
-| `BetterPrint-1.0.0-Portable.exe` | Windows 免安装版，下载即用 |
+| `BetterPrint-1.0.0-x64-Setup.exe` | Windows 10 / 11 安装版（Intel / AMD） |
+| `BetterPrint-1.0.0-arm64-Setup.exe` | Windows 10 / 11 安装版（ARM） |
+| `BetterPrint-1.0.0-x64-Portable.exe` | Windows 免安装版（Intel / AMD） |
+| `BetterPrint-1.0.0-arm64-Portable.exe` | Windows 免安装版（ARM） |
+| `BetterPrint-1.0.0-arm64.dmg` | macOS（Apple Silicon M 系列） |
+| `BetterPrint-1.0.0-x64.dmg` | macOS（Intel） |
+| `BetterPrint-1.0.0-x64-Linux.AppImage` | Linux x64 |
+| `BetterPrint-1.0.0-arm64-Linux.AppImage` | Linux ARM64 |
 
 ### 使用提示
 
