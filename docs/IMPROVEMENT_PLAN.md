@@ -1,308 +1,149 @@
 # BetterPrint 改进计划
 
-> 这是一份可以逐项勾选执行的路线图。做完一项勾一项 ✅。
+> 这是一份可逐项勾选执行的路线图。做完一项勾一项 ✅。
 > 排序原则：**P0 先把基础做干净、把仓库搬上 GitHub** → P1 传播物料 → P2 代码健康 → P3 打印质量攻坚。
 
-| 主线 | 阶段 | 目标 |
-| --- | --- | --- |
-| 🚀 上线 | P0 | 仓库干净、图标齐、tag 一次自动出三平台安装包 |
-| 📣 传播 | P1 | README/GIF/双语/发帖，让第一波用户找得到、看得懂 |
-| 🔧 健康 | P2 | 撤销/内存/打印时序等"内功"，支撑长期迭代 |
-| ✨ 质量 | P3 | 矢量拼版 + Word 精确分页，质量上限对标商业打印软件 |
-
----
-
-## P0 基础与上线（约 1 天，最先做）
-
-### - [x] P0-1 应用图标（0.5h）
-
-**问题**：安装包目前是 Electron 默认图标，第一印象扣分。
-
-> ✅ 已完成（2026-09-06）：`build/icon.png`（512×512 透明底）+ `build/icon.ico`（16–256 多尺寸）已就位，
-> 经 `electron-builder --dir` 构建验证图标已嵌入 exe。
-> 注：本机构建曾报 winCodeSign 符号链接解压失败（Windows 权限），已手动解压缓存解决；GitHub Actions 上无此问题。
-
-**做法**：
-1. 做一张 ≥512×512 的 PNG（方角，不要自己加圆角，electron-builder 会处理）。可以按现有 LogoMark（单色打印机印记）放大重绘，或用 Figma/Excalidraw 画；
-2. 放到 `build/icon.png`（electron-builder 自动生成 ico/icns）；
-3. 顺手把 `src/renderer/src/components/Icons.tsx` 里的 LogoMark 与图标统一。
-
-**验收**：`npm run dist` 后，`dist/*.exe` 的文件图标和安装界面都是新图标。
-
-### - [x] P0-2 上线前三个卫生修复（1h）
-
-> ✅ 已完成（2026-09-06）：单实例锁（二次启动唤起已有窗口）、Blob URL 统一回收
-> （订阅式：当前页面 + 撤销/重做历史不再引用的位图立即 revokeObjectURL）、typecheck 已进 CI。
-
-**单实例锁**（防双开互踩设置/最近文件）—— `src/main/index.ts`：
-
-```ts
-const gotLock = app.requestSingleInstanceLock()
-if (!gotLock) {
-  app.quit()
-} else {
-  app.on('second-instance', () => {
-    const win = BrowserWindow.getAllWindows()[0]
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.focus()
-    }
-  })
-  // 原有的 app.whenReady() 等逻辑放进 else 分支
-}
-```
-
-**Blob 内存释放** —— `src/renderer/src/stores/docStore.ts`：被删除/替换/清空的页面位图不再被引用，应主动释放：
-
-```ts
-function revokePages(pages: PageItem[], removedIds: Set<string>): void {
-  for (const p of pages) {
-    if (removedIds.has(p.id)) URL.revokeObjectURL(p.url)
-  }
-}
-```
-在 `clearAll`、`removePages`、`replacePage`、撤销/重做替换掉的旧页上调用（注意：撤销重做会复活页面，快照方案下先不 revoke 被撤销页，只在真正丢弃时释放——实现时以"离开当前 pages 数组且不在任何历史快照中"为判据，简化版可先只处理 clearAll 与 removePages）。
-
-**CI 跑 typecheck**：P0-6 的 workflow 里已包含，无需单独做。
-
-**验收**：双击 exe 二次启动不出现第二个窗口；反复导入/清空 50 页文档，任务管理器内存回落。
-
-### - [x] P0-3 portable 免安装版（0.5h）
-
-> ✅ 已完成（2026-09-06）：`electron-builder.yml` 已加 portable target，
-> 产物名 `BetterPrint-<版本>-Portable.exe`（安装版为 `-Setup.exe`，二者不冲突）。
-
-`electron-builder.yml` 的 `win.target` 改为：
-
-```yaml
-win:
-  target:
-    - target: nsis
-      arch: [x64]
-    - target: portable
-      arch: [x64]
-```
-
-**验收**：`npm run dist` 产出 `BetterPrint-1.0.0-Setup.exe` 和 `BetterPrint-1.0.0.exe`（绿色单文件）。
-
-### - [x] P0-4 LICENSE 与仓库元信息（0.5h）
-
-> ✅ 已完成（2026-09-06）：LICENSE 已采用 **GPL-3.0**（官方全文），作者署名 **xingtuan**
-> （package.json author 已同步，SPDX：GPL-3.0-or-later）。README License 区已更新。
-
-仓库元信息（GitHub 网页操作，仓库创建后填写）：
-- 建议的仓库描述（GitHub About）：
-  `没有双面打印机？跟着提示翻面即可双面打印。Electron 打印助手：小册子 / 书页 / 试卷版式，本地处理不上传。`
-- topics：`electron` `printing` `duplex-printing` `booklet` `imposition` `windows` `pdf` `docx` `printer`
-
-### - [x] P0-5 git 初始化与推送（0.5h）
-
-> ✅ 全部完成（2026-09-06）：仓库已创建并推送 —— https://github.com/wezzs0406/BetterPrint
-> main 分支 + v1.0.0 tag 均已推送，仓库描述与 topics 请在 GitHub 网页侧栏补全。
-
-```bash
-git init
-git add .
-git commit -m "chore: BetterPrint v1.0.0 初始提交"
-# 方式一：装了 gh CLI
-gh repo create BetterPrint --public --source=. --push
-# 方式二：网页建仓后
-git remote add origin https://github.com/<你的ID>/BetterPrint.git
-git branch -M main
-git push -u origin main
-```
-
-> 建议仓库同名 `BetterPrint`；公开仓库；不要把 `dist/`、`out/`、`node_modules/` 传上去（已 ignore）。
-
-**验收**：GitHub 页面能看到 README 渲染、代码、且无多余构建产物。
-
-### - [x] P0-6 GitHub Actions 三平台自动发布（1h）
-
-> ✅ 已完成（2026-09-06）：`.github/workflows/release.yml` 已创建（三平台矩阵、
-> tag 触发、typecheck + 构建 + electron-builder --publish、contents: write 权限）。
-> 原始内容如下，推送后可在 Actions 页查看：
-
-```yaml
-name: Release
-on:
-  push:
-    tags: ['v*']
-
-jobs:
-  release:
-    strategy:
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npx electron-vite build
-      - run: npx electron-builder --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-```
-
-要点：
-- `GITHUB_TOKEN` 是 Actions 自带的，无需手动建 secret；
-- Windows runner 下载 Electron 二进制走官方源，比本地快；
-- macOS 包未签名，用户首次打开需右键 → 打开（README 里注明）；
-- 先在分支上 `git push` 一个测试 tag（如 `v0.9.0-test`）验证跑通。
-
-**验收**：push tag 后，Actions 全绿，Releases 页自动出现 Windows exe（必须）、macOS dmg、Linux AppImage。
-
-### - [ ] P0-7 首个 Release（0.5h）
-
-> ✅ 已发布（2026-09-06）：https://github.com/wezzs0406/BetterPrint/releases/tag/v1.0.0
-> 三平台 CI 构建成功，产物：Setup.exe / Portable.exe / arm64.dmg / AppImage + 自动更新元数据。
-> 期间修复：Linux 默认 target 含 snap 但 runner 无 snapcraft → 改为仅 AppImage；矩阵关闭 fail-fast。
-> 待改进：macOS 仅 arm64（可在矩阵中加 macos-13 获得 Intel 包）；签名未配置。
-
-Release notes 模板：
-
-```md
-## BetterPrint v1.0.0 🖨️
-
-没有双面打印机？跟着提示翻面，就能双面打印。
-
-### 亮点
-- 双面打印向导：打正面 → 提醒翻面 → 自动按正确顺序打反面
-- 小册子 / 书页 / 试卷（A3 对折）三种专业版式
-- 页面编辑：替换、交换、页码、拖拽排序，全程可撤销
-- 文档全程本地处理，不上传任何内容
-
-### 下载
-| 文件 | 适用 |
-| --- | --- |
-| BetterPrint-1.0.0-Setup.exe | Windows 安装版 |
-| BetterPrint-1.0.0.exe | Windows 免安装版 |
-| BetterPrint-1.0.0.dmg | macOS（未签名：右键 → 打开） |
-```
-
----
-
-## P1 GitHub 传播物料（约 1–2 天）
-
-### - [x] P1-1 README 首屏重写（2h）
-
-> ✅ 全部完成（2026-09-06）：文案重写 + 三步截图（step-1~3.png）+ 演示动图（demo.gif，
-> 800px/10fps/7.6MB，由用户 OBS 实拍视频经 Python 抽帧合成）。README 引用已就绪。
-
-**GIF 分镜**（用 [ScreenToGif](https://www.screentogif.com/) 录制，≤10s，宽度 ≤800px）：
-1. 拖入 PDF（1s）→ 2. 点「一键双面向导」（1s）→ 3. 向导点「开始打印正面」（2s）→ 4. 翻面提示页停留（3s，这是卖点）→ 5. 点「已翻面，打印反面」→ 完成页（2s）。
-
-**对比表**：
-
-| | 打印机驱动"手动双面" | 在线小册子工具 | BetterPrint |
+| 主线 | 阶段 | 目标 | 当前状态 |
 | --- | --- | --- | --- |
-| 需要自己算正逆序 | ✅ 容易错 | — | ❌ 自动 |
-| 多文件合并 | ❌ | 部分 | ✅ |
-| 打前删页/换页/页码 | ❌ | ❌ | ✅ |
-| 文档上传服务器 | — | ✅ 泄露风险 | ❌ 本地处理 |
-
-### - [x] P1-2 双语与截图（1.5h）
-
-> ✅ 已完成：README_EN.md（完整英文版，与中文版结构一致）+ 两版顶部语言互链；
-> 向导三步截图已就位（docs/images/step-1~3.png）。
-
-### - [x] P1-3 仓库基建（1h）
-
-> ✅ 已完成：CHANGELOG.md（Keep a Changelog 格式）、issue 表单模板
-> （bug_report.yml 含打印机型号/出纸方向字段、feature_request.yml、config.yml）。
-> 注意：config.yml 引用了 Discussions，需在仓库 Settings → General → Features 勾选 Discussions。
-> Releases 以后每个版本按 workflow 自动发布 + RELEASE_NOTES 模板维护。
-
-### - [x] P1-4 第一波发帖（0.5h + 等反馈）
-
-> ✅ 发帖清单与 FAQ 预写已整理到 [PROMOTION.md](PROMOTION.md)，实际发帖由作者执行。
-
-| 渠道 | 标题建议 | 时机 |
-| --- | --- | --- |
-| 少数派 / V2EX | 「写了个月底工具：单面打印机跟着提示翻面就能双面打印」 | P1-1 完成后 |
-| 吾爱破解 | 同上，附免安装版 | 同上 |
-| Reddit r/software | "I built a free Windows app: manual duplex printing wizard for printers without duplex units" | 中文帖反响好再发 |
-| Show HN | "Show HN: BetterPrint – manual duplex printing wizard" | 周二–周四上午（美东） |
-
-> 一帖回火效果最好：先中文社区试水，把 issue 里被问疯的问题补进 README FAQ，再发英文。
+| 🚀 上线 | P0 | 仓库干净、图标齐、tag 一次自动出三平台双架构安装包 | ✅ 全部完成 |
+| 📣 传播 | P1 | README / GIF / 双语 / 仓库基建 / 发帖物料 | ✅ 物料就绪 |
+| 🔧 健康 | P2 | 撤销 / 内存 / 打印时序 / 键盘导航 / 更新机制 | 🔄 核心项已完成 |
+| ✨ 质量 | P3 | 矢量拼版导出 + Office 精确转换 + 校准页 + 卡纸补打 | ✅ 核心能力已实现 |
 
 ---
 
-## P2 代码健康（每项独立，按需取用）
+## P0 基础与上线（✅ 已全部完成）
 
-### - [ ] P2-1 撤销重构为命令模式（1 天）
+### - [x] P0-1 应用图标
 
-**问题**：`docStore.ts` 现在每次操作全量快照 `{sources, pages}`，几千页文档时每次编辑都拷贝大数组。
-**做法**：定义 `interface Cmd { do(): void; undo(): void }`，每个操作（删除/旋转/交换/排序…）实现正反两个函数，历史栈只存 Cmd。位图 URL 天然可复用，撤销不再拷贝页面数组。
-**验收**：1000 页文档连续执行 20 次操作 + 撤销重做，无可感知卡顿（<100ms）。
+> ✅ 已完成（2026-09-06）：`build/icon.png`（512×512 透明底）+ `build/icon.ico`（16–256 多尺寸）已就位，并经 `electron-builder` 验证嵌入 exe；标题栏同步复用 `src/renderer/public/icon.png`。
 
-### - [ ] P2-2 打印窗口独立化（0.5–1 天）
+### - [x] P0-2 上线前卫生修复
 
-**问题**：打印时靠 `body.printing` class + `sleep(500ms/1.6s)` 猜时序，极端情况下打印快照可能在 UI 恢复后生成。
-**做法**：主进程建一个隐藏 `BrowserWindow`（`show: false`），加载打印专用页面；打印前把 Sheet 数据与布局参数经 IPC 传给它，由它调用 `webContents.print / printToPDF`，以真实的完成回调驱动向导步骤流转，删除所有 sleep。
-**涉及**：`src/main/print.ts`（新）、`PrintPreview.tsx`、`DuplexWizard.tsx`。
-**验收**：打印过程中主窗口 UI 完全不切换；连续打印 20 次无一次输出异常。
+> ✅ 已完成（2026-09-06）：
+> - **单实例锁**：`src/main/index.ts` 已启用 `app.requestSingleInstanceLock()`，二次启动唤起已有窗口并转发命令行打开的文件路径；
+> - **Blob URL 自动回收**：`src/renderer/src/stores/docStore.ts` 订阅状态变化，不再被当前页面列表与撤销/重做历史引用的位图立即 `URL.revokeObjectURL`；
+> - **CI 类型检查**：`.github/workflows/release.yml` 已接入 `npm run typecheck`。
 
-### - [ ] P2-3 键盘导航与焦点（0.5 天）
+### - [x] P0-3 portable 免安装版
 
-**做法**：页面网格获得焦点后，方向键移动"活动位置"，Shift+方向键扩展选择，Enter 打开预览；`.page-card:focus-visible` 加可见焦点环；对话框/浮层 Esc 已支持，补 Tab 顺序。
-**验收**：全程不碰鼠标可完成 选中→旋转→删除→打印预览。
+> ✅ 已完成（2026-09-06）：`electron-builder.yml` 已配置 `nsis` 与 `portable` 双目标，分别产出 `BetterPrint-${version}-${arch}-Setup.exe` 与 `BetterPrint-${version}-${arch}-Portable.exe`。
 
-### - [ ] P2-4 内存与更新（按需）
+### - [x] P0-4 LICENSE 与仓库元信息
 
-- 大文档位图优化：PageItem 保留源信息，位图改为「可见窗口 LRU 缓存」，缩略图降采样单独存一份；
-- 自动更新：接入 `electron-updater`（GitHub Releases 作为 feed，`publish: { provider: 'github' }`），Windows 下静默下载、退出时安装。
+> ✅ 已完成（2026-09-06）：采用 **GPL-3.0**（SPDX：`GPL-3.0-or-later`），作者署名 `xingtuan`。
+> 建议 GitHub About 描述：`没有双面打印机？跟着提示翻面即可双面打印。Electron 打印助手：小册子 / 书页 / 试卷版式，本地处理不上传。`
+> 建议 topics：`electron` `printing` `duplex-printing` `booklet` `imposition` `windows` `pdf` `docx` `printer`
 
----
+### - [x] P0-5 git 初始化与推送
 
-## P3 打印质量攻坚（最重要、工作量最大，按序执行）
+> ✅ 已完成（2026-09-06）：仓库已创建并推送至 https://github.com/xingtuan416/BetterPrint 。
 
-### - [ ] P3-1 PDF 矢量拼版（2–4 天，质量上限的决定项）
+### - [x] P0-6 GitHub Actions 三平台双架构自动发布
 
-**问题**：PDF 页面被 pdf.js 栅格化成 200DPI 位图再打印，文字边缘发虚、内存大。
-**做法**：
-1. 布局引擎的 mm 模型不动，`Placement` 增加一个可选字段 `vector: { sourceId, pageIndex }`；
-2. 新增 `engine/vectorPdf.ts`：用 `pdf-lib` 加载源 PDF，对 PDF 来源页 `embedPage()` 后按 Placement 的 mm 坐标 `drawPage()` 到目标纸张页（`page.setSize` 按 paper 尺寸 mm→pt：1mm = 72/25.4 pt）；
-3. 导出 PDF 与打印输出改为：若任务全是 PDF 源 → 走 pdf-lib 生成矢量 PDF（打印用 `printToPDF` 之外可另存临时 PDF 后调用系统 `print` 该文件，或直接对矢量 DOM 输出）；混合任务（含 Word/图片）→ 矢量页与位图页混排（pdf-lib 可 `embedJpg` 位图页）；
-4. Word/图片源仍走现有栅格管线。
-**涉及**：`engine/layout.ts`（加字段）、`engine/vectorPdf.ts`（新）、`PrintPreview.tsx`（输出分流）、`main/ipc.ts`。
-**验收**：同一 PDF 100 页，导出 PDF 中文字可选中复制；打印样张与原 PDF 打印肉眼无差。
+> ✅ 已完成（2026-09-06）并升级为两阶段双架构发布流（commit `a957af2`）：
+> - `build` 矩阵（`fail-fast: false`）：在 `windows-latest`（`x64` / `arm64`）、`macos-latest`（`arm64` / `x64`）、`ubuntu-latest`（`x64` / `arm64`）上运行 Tag 版本一致校验 → `npm ci` → `npm run typecheck` → `npm test` → `npx electron-vite build` → `npx electron-builder --publish never --${arch}`；
+> - `release` 任务：汇总全部产物并通过 `softprops/action-gh-release@v2` 一次性发布，去除多余 `.blockmap`/`.yml` 文件；
+> - Linux 仅构建 `AppImage`（`electron-builder` 将 `--x64` 命名为 `x86_64`）；
+> - macOS 两个架构均由 `macos-latest`（Apple Silicon）直接产出（注：GitHub Actions 已退役 `macos-13` Intel runner，无需再单独配置）。
+> - macOS 包未签名：macOS 15 Sequoia 及以上系统已移除「右键 → 打开」绕过方式，首次启动需在「系统设置 → 隐私与安全性」点击「仍要打开」（已在 README 注明）。
 
-### - [ ] P3-2 Word 精确分页（1–2 天）
+### - [x] P0-7 首个 Release（v1.0.0）
 
-**问题**：docx-preview 是近似渲染，复杂文档与 Word 原生输出不一致，一旦被用户发现就失去信任。
-**做法**：
-1. 启动时检测：注册表/常见路径找 `soffice.exe`（LibreOffice）与 MS Word COM；
-2. 可用 → 主进程调用 `soffice --headless --convert-to pdf`（或 PowerShell + Word COM `ExportAsFixedFormat`）转 PDF，之后完全走 PDF 管线（若 P3-1 已完成则享受矢量质量）；
-3. 不可用 → 现有 docx-preview 管线，并在导入完成的 Toast 中明示「Word 为近似渲染，安装 LibreOffice 可获得精确分页」。
-**涉及**：`main/convert.ts`（新）、`main/ipc.ts`（`convert:docx` 通道）、设置面板加"转换器"检测状态展示。
-**验收**：含复杂表格/图片的 20 页 docx，转换输出与 Word 打印预览逐页一致。
-
-### - [ ] P3-3 出纸方向校准页（0.5 天）
-
-**问题**：「打印面朝下/朝上」二选一，用户仍可能选错，错一次废一批纸。
-**做法**：向导翻面步骤加「先打一张校准页试试」按钮——打印一张特殊标记页（正面印 ①/箭头，反面批内容印 ②），按向导翻面流程走一遍后看 ② 是否落在 ① 背面：正确则确认当前方向设置；不正确则一键取反并记住。
-**验收**：新用户不看说明书，仅凭校准页就能把方向设对。
-
-### - [ ] P3-4 卡纸补打（0.5–1 天）
-
-**问题**：双面流程中途卡纸/某张打坏，只能重打整批。
-**做法**：向导完成页与翻面步骤加「补打某一张」——选择纸张序号 N 与正/反面，只渲染对应 Sheet 的一份并发送。
-**验收**：10 页小册子故意抽走第 3 张，补打后成品完整正确。
+> ✅ 已发布（2026-09-06）：https://github.com/xingtuan416/BetterPrint/releases/tag/v1.0.0
+> 三平台双架构共 8 个产物全部构建成功（Windows x64/arm64 Setup & Portable、macOS arm64/x64 DMG、Linux x86_64/arm64 AppImage）。
+> 后续已升级 `.github/workflows/release.yml`：自动按 `docs/RELEASE_NOTES_<tag>.md` 匹配发布说明（不存在时回退 GitHub 自动生成），并补充了 `push/PR` 的 `ci.yml` 校验流。
 
 ---
 
-## 推荐节奏
+## P1 GitHub 传播物料（✅ 已全部就绪）
 
-| 周 | 任务 | 里程碑 |
-| --- | --- | --- |
-| 第 1 周 | P0-1 → P0-7 | ✅ **仓库上线，tag 一次出三平台安装包** |
-| 第 2 周 | P1-1 / P1-2 / P1-3 | README + GIF + 双语完成 |
-| 第 3 周 | P1-4 发第一帖，同时做 P2-1 | 首批真实用户与 issue |
-| 第 4 周 | P2-2 / P2-3（根据 issue 优先插入修复） | 内功扎实 |
-| 第 5 周起 | P3-1（分 2 周做）→ P3-2 → P3-3 → P3-4 | 质量对标商业软件，发布 v1.1 |
+### - [x] P1-1 README 首屏重写与演示动图
 
-> 原则：**先上线拿到真实反馈，再投入 P3 的大改造**——issue 里被抱怨最多的，就是你下一项该做的。
+> ✅ 已完成（2026-09-06）：文案重写 + 三步截图（`docs/images/step-1~3.png`）+ 演示动图（`docs/images/demo.gif`），并已同步最新功能与核实后的打印/系统规则。
+
+### - [x] P1-2 双语与截图
+
+> ✅ 已完成：`README_EN.md`（完整英文版）与 `README.md` 保持结构与内容一致并互链。
+
+### - [x] P1-3 仓库基建
+
+> ✅ 已完成：`CHANGELOG.md`（Keep a Changelog 1.1.0 格式）、Issue 表单模板（`bug_report.yml`、`feature_request.yml`、`config.yml`）。
+> 注意：`config.yml` 引用了 Discussions，需在仓库 Settings → General → Features 勾选启用 Discussions。
+
+### - [x] P1-4 第一波发帖物料
+
+> ✅ 发帖清单与 FAQ 预写已整理至 [PROMOTION.md](PROMOTION.md)，待实际发帖执行与收集用户反馈。
+
+---
+
+## P2 代码健康（每项独立，按需推进）
+
+### - [x] P2-1 撤销栈零拷贝优化（已完成 O(1) 结构共享；命令模式按需）
+
+- **现状**：`docStore.ts` 已明确不可变不变量，每次变更保存 `{ sources, pages }` 数组引用快照（O(1) 结构共享，不再深拷贝页面对象或位图，上限 50 步）；配合状态订阅自动回收无引用 Blob URL。
+- **后续可选**：若未来出现数千页超大文档频繁编辑，再考虑进一步演进为命令模式 `Cmd { do(); undo() }`。
+
+### - [x] P2-2 打印窗口独立化
+
+> ✅ **已全部完成**：
+> - 新增主进程 `src/main/services/print.ts` 与专用渲染入口 `src/renderer/print.html`（`printMain.ts` + `print.css`）；
+> - 实体打印、校准页与灰度 PDF 导出全部在独立隐藏 `BrowserWindow`（`show: false`、`parent: mainWin`、`sandbox: true`）中渲染执行，用完立即 `destroy()`；
+> - 由 `webContents.print` 真实回调驱动向导流程，精准识别取消与失败，彻底删除了主窗口 `body.printing` 隐藏 UI 方案与 `sleep`。
+
+### - [x] P2-3 键盘导航与焦点高亮
+
+> ✅ 已完成：`PageGrid.tsx` 已实现网格聚焦（`tabIndex={0}`）、方向键移动活动页、Shift+方向键扩展选择、`Home`/`End` 跳转首尾页、`Enter` 打开单页大图预览、`.page-card.keynav` 可见焦点高亮，以及全局 `Esc` / `Ctrl+Z` / `Ctrl+Y` / `Ctrl+A` / `Delete` 快捷键。
+
+### - [ ] P2-4 大文档内存与自动更新（已完成基础更新检查）
+
+- **已完成**：
+  - 主进程 `services/updater.ts` 查询 GitHub Releases API 比较 SemVer 版本号，右侧栏提供「检查更新」；
+  - `stores/assetGc.ts` 统一追踪并回收无引用 Blob URL 与 `pdfSourceStore` 源 PDF 字节；
+  - 工具链与工程基建全面升级：Node **26 Active LTS**（`.nvmrc`）、Electron 45、electron-vite 6 / Vite 8（Rolldown）、TypeScript 7、React 19、Vitest 5（完整核心/安全/状态回归单测套件）、跨平台 PR CI（`ci.yml` 覆盖 `ubuntu-latest` + `windows-latest`）、`src/shared/` 契约层、自定义特权 `app://` 协议 + `pdfjs` 全量资产打包、`sandbox: true` + 独立极简打印 Preload + 分级 CSP + 异步白名单 I/O 与模块化 CSS。
+- **待做**：
+  - 大文档位图优化：PageItem 保留源信息，改为「可见窗口 LRU 缓存 + 缩略图降采样」；
+  - 静默自动更新：按需接入 `electron-updater`（需配合 release 保留 `latest.yml` / `.blockmap` 并考虑代码签名）。
+
+---
+
+## P3 打印质量与核心体验攻坚（✅ 核心功能已全部实现）
+
+### - [x] P3-1 PDF 矢量拼版导出（导出已完成；直接矢量打印待续）
+
+> ✅ **矢量 PDF 导出已完成**：
+> - 新增 `src/renderer/src/engine/vectorPdf.ts`（基于 `pdf-lib`）与 `loaders/pdf.ts` 中的 `pdfSourceStore` 源字节缓存；
+> - 导出 PDF（彩色模式）时，PDF 来源页通过 `embedPage()` + `drawPage()` 原样矢量嵌入（文字可选中复制、清晰度对齐原生），正确处理 PDF 左下原点 Y 轴翻转、旋转锚点及源 PDF `/Rotate` 属性；Word 内置渲染页与图片页通过 `embedJpg()` 嵌入；
+> - 灰度模式导出或异常时自动回退 Chromium `printToPDF` 以保留灰度效果。
+> - **后续可加强**：直接发送打印机路径目前仍经 Chromium DOM 位图打印（长边上限 2200px，A4 约 190–200 DPI），后续可结合 P2-2 探索原生 PDF 直发打印机。
+
+### - [x] P3-2 通用 Office 精确转换管线（超额完成）
+
+> ✅ **已提前实现并扩展至跨平台 Office 全家桶**：
+> - 新增 `src/main/services/convert.ts` 与 `resources/scripts/convert.ps1`（`electron-builder.yml` 仅打入 Windows 包）；
+> - 支持 `.doc` / `.docx` / `.xls` / `.xlsx` / `.ppt` / `.pptx`：Windows 按「MS Office COM → WPS Office COM → LibreOffice headless」优先级自动转 PDF，macOS / Linux 支持自动探测本机 LibreOffice 转换（含 90 秒超时强杀与临时文件自动清理）；
+> - `.docx` 默认保留内置快速渲染，右侧栏新增「用本机 Office/WPS 转换 Word（更精确）」开关供按需切换；
+> - 同步实现「拖入即向导」（默认开启）与 Windows NSIS 安装版文件关联（双击 / 右键「打开方式」直达）。
+
+### - [x] P3-3 出纸方向校准页
+
+> ✅ **已完成**：新增 `src/renderer/src/engine/calibration.ts`（按当前纸型与方向以 200 DPI 动态绘制校准页 ①/②），并在 `DuplexWizard.tsx` 翻面步骤集成「打印第 1 面校准页 → 已翻面，打第 2 面」两步验证流程，配合奇数面逆序抽纸提醒大幅降低首次打错风险。
+
+### - [x] P3-4 卡纸按张补打
+
+> ✅ **已完成**：`DuplexWizard.tsx` 完成页支持按物理纸张序号（1 至总张数）与正/反面精准补打单面（末张反面为空白时自动禁止补打反面），复用 `PrintPreview.tsx` 的 `single` 批次渲染能力。
+
+### - [x] P3-5 硬件扫描直连与离屏画质增强
+
+> ✅ **已完成**：新增 `src/main/services/scanner.ts`、`resources/scripts/scan.ps1`、`src/renderer/src/engine/scanEnhance.ts`（含 Web Worker）与 `src/renderer/src/features/scan/ScanModal.tsx`，支持 Windows WIA / Linux·macOS SANE 平板与输稿器扫描（含中途取消与 PNG `pHYs` DPI 识别）及「原图 / 彩色增强 / 纯净黑白」实时对比预览。
+
+---
+
+## 下一阶段优先级（v1.1 发布与后续）
+
+1. **发布 v1.1.0**：编写 `docs/RELEASE_NOTES_v1.1.0.md`、升级 `package.json` 版本号并打 `v1.1.0` tag（`release.yml` 已自动匹配按 tag 命名的发布说明）；
+2. **P1-4 社区发布与真实打印机收集**：对照 [PROMOTION.md](PROMOTION.md) 发布首批介绍帖，收集不同打印机型号的真实反馈；
+3. **打印上限与体验增强**：
+   - 直接打印的矢量 PDF 原生输出调研；
+   - 大文档 LRU 内存优化与静默自动更新（P2-4）；
+   - 页面水印、加密 PDF 密码支持与代码签名。

@@ -38,6 +38,7 @@ export type PaperSize = 'A4' | 'A3' | 'Letter'
 export type Orientation = 'portrait' | 'landscape'
 
 export type PageNumStyle = 'plain' | 'fraction' | 'dashed'
+type PageNumScope = 'page' | 'sheet'
 
 export type PageNumPosition =
   | 'top-left'
@@ -54,6 +55,8 @@ export interface PageNumberSettings {
   position: PageNumPosition
   /** 字号 pt */
   size: number
+  /** 页码归属：page = 按逻辑页单元格分别印制，sheet = 按整张纸面印制 */
+  scope: PageNumScope
 }
 
 export interface PrintSettings {
@@ -89,6 +92,11 @@ export interface PrintSettings {
 export interface Placement {
   page: PageItem | null
   rotation: 0 | 90 | 180 | 270
+  /** 所属网格单元格区域（mm，用于裁剪缩放溢出与定位按逻辑页页码） */
+  cellX: number
+  cellY: number
+  cellW: number
+  cellH: number
   /** 视觉包围盒（已计入旋转） */
   x: number
   y: number

@@ -1,39 +1,78 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
+import { IPC, type AppMenuAction } from '../shared/ipc'
 import { registerIpc } from './ipc'
+import { bindOpenQueueWindow, enqueueOpenFiles, filesFromArgv, resetOpenQueueReady } from './openQueue'
+import { cleanupAllPrintStages, installAppProtocols, PROD_APP_ORIGIN, registerAppSchemes } from './protocol'
+import { applyWindowSecurity, getDevRendererUrl, installCsp, installSessionSecurity } from './security'
+import { cleanupAllScanJobs } from './services/scanner'
+import { flushPendingSettingsSave } from './services/settings'
 
 let mainWindow: BrowserWindow | null = null
+let appInitialized = false
+let quitting = false
 
-/** 窗口图标：打包后取资源目录，开发期取项目 build/ */
-function iconPath(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'icon.ico')
-    : path.join(app.getAppPath(), 'build', 'icon.ico')
+registerAppSchemes()
+
+/** 按平台解析窗口图标（Windows 用 .ico，Linux 用 .png，macOS 使用应用包图标） */
+function iconPath(): string | undefined {
+  if (process.platform === 'darwin') return undefined
+  const file = process.platform === 'win32' ? 'icon.ico' : 'icon.png'
+  const target = app.isPackaged
+    ? path.join(process.resourcesPath, file)
+    : path.join(app.getAppPath(), 'build', file)
+  return existsSync(target) ? target : undefined
 }
 
-const OPEN_EXTS = new Set(['.pdf', '.docx', '.doc', '.xls', '.xlsx', '.ppt', '.pptx', '.png', '.jpg', '.jpeg', '.webp'])
-
-/** 从命令行参数中提取被打开的文档路径（双击文件 / 右键打开方式） */
-function filesFromArgv(argv: string[]): string[] {
-  return argv
-    .filter((a) => !a.startsWith('-') && OPEN_EXTS.has(path.extname(a).toLowerCase()) && existsSync(a))
+function sendMenuAction(action: AppMenuAction): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(IPC.APP_MENU_ACTION, action)
+  }
 }
 
-/** 把文件路径列表推给渲染进程导入 */
-function sendOpenFiles(win: BrowserWindow | null, files: string[]): void {
-  if (!win || files.length === 0) return
-  win.webContents.send('app:openFiles', files)
+/** macOS 保留最小系统菜单并将 Cmd+Z / Cmd+Shift+Z / Cmd+A 路由至渲染层按焦点分发；Win/Linux 隐藏默认菜单栏 */
+function configureAppMenu(): void {
+  if (process.platform !== 'darwin') {
+    Menu.setApplicationMenu(null)
+    return
+  }
+  const template: MenuItemConstructorOptions[] = [
+    { role: 'appMenu' },
+    {
+      label: '编辑',
+      submenu: [
+        { label: '撤销', accelerator: 'CmdOrCtrl+Z', click: () => sendMenuAction('undo') },
+        { label: '重做', accelerator: 'Shift+CmdOrCtrl+Z', click: () => sendMenuAction('redo') },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'pasteAndMatchStyle' },
+        { role: 'delete' },
+        { label: '全选', accelerator: 'CmdOrCtrl+A', click: () => sendMenuAction('selectAll') }
+      ]
+    },
+    { role: 'windowMenu' }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
 function createWindow(): void {
-  mainWindow = new BrowserWindow({
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+    return
+  }
+
+  const isMac = process.platform === 'darwin'
+  const win = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1120,
     minHeight: 700,
     show: false,
-    frame: false,
+    ...(isMac ? { titleBarStyle: 'hiddenInset' as const } : { frame: false }),
     title: 'BetterPrint',
     backgroundColor: '#f5f5f7',
     icon: iconPath(),
@@ -41,59 +80,97 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: false,
       webSecurity: true
     }
   })
+  mainWindow = win
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow?.show()
-    // 启动参数里带了文档（双击文件 / 命令行）→ 自动导入
-    const files = filesFromArgv(process.argv)
-    if (files.length > 0) sendOpenFiles(mainWindow, files)
+  applyWindowSecurity(win)
+
+  win.webContents.on('did-start-loading', () => resetOpenQueueReady())
+  win.webContents.on('render-process-gone', () => resetOpenQueueReady())
+  win.on('ready-to-show', () => {
+    if (!win.isDestroyed()) win.show()
   })
-  mainWindow.on('maximize', () => mainWindow?.webContents.send('win:state', true))
-  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:state', false))
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  win.on('maximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WIN_STATE, true)
+  })
+  win.on('unmaximize', () => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WIN_STATE, false)
+  })
+  win.on('enter-full-screen', () => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WIN_FULLSCREEN, true)
+  })
+  win.on('leave-full-screen', () => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WIN_FULLSCREEN, false)
+  })
+  win.on('closed', () => {
+    resetOpenQueueReady()
+    if (mainWindow === win) mainWindow = null
   })
 
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  const devUrl = getDevRendererUrl()
+  if (devUrl) {
+    void win.loadURL(devUrl)
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
+    void win.loadURL(`${PROD_APP_ORIGIN}/index.html`)
   }
 }
 
-// 单实例锁：二次启动时唤起已有窗口，并转发被打开的文档
+bindOpenQueueWindow(() => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null))
+
 const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) {
   app.quit()
 } else {
-  app.on('second-instance', (_e, argv) => {
-    const win = BrowserWindow.getAllWindows()[0]
-    if (!win) return
-    if (win.isMinimized()) win.restore()
-    win.focus()
-    sendOpenFiles(win, filesFromArgv(argv))
+  enqueueOpenFiles(filesFromArgv(process.argv, process.cwd(), app.isPackaged))
+
+  app.on('second-instance', (_e, argv, workingDirectory) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    } else if (appInitialized) {
+      createWindow()
+    }
+    enqueueOpenFiles(filesFromArgv(argv, workingDirectory, app.isPackaged))
   })
 
-  // macOS：Finder 双击文件
-  app.on('open-file', (_e, filePath) => {
-    if (mainWindow) sendOpenFiles(mainWindow, [filePath])
+  app.on('open-file', (e, filePath) => {
+    e.preventDefault()
+    enqueueOpenFiles([filePath])
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    } else if (appInitialized) {
+      createWindow()
+    }
   })
 
   app.whenReady().then(() => {
-    Menu.setApplicationMenu(null)
-    registerIpc(() => mainWindow)
+    configureAppMenu()
+    installAppProtocols()
+    installSessionSecurity()
+    installCsp()
+    registerIpc(() => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null))
+    appInitialized = true
     createWindow()
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow()
     })
   })
 }
+
+app.on('before-quit', (e) => {
+  if (quitting) return
+  quitting = true
+  e.preventDefault()
+  void Promise.allSettled([flushPendingSettingsSave(), cleanupAllPrintStages(), cleanupAllScanJobs()]).finally(() => {
+    app.exit(0)
+  })
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

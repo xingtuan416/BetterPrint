@@ -5,35 +5,66 @@ directories:
   buildResources: build
 files:
   - out/**
+  - '!node_modules/**'
   - '!**/.vscode/*'
   - '!src/*'
   - '!docs/*'
+  - '!tests/*'
 asar: true
-extraResources:
-  - from: build/icon.ico
-    to: icon.ico
-  - from: resources/scripts/convert.ps1
-    to: scripts/convert.ps1
 fileAssociations:
   - ext: pdf
-    name: PDF 文档
+    name: BetterPrint.pdf
+    description: PDF 文档
     mimeType: application/pdf
+    role: Viewer
+    rank: Alternate
   - ext: docx
-    name: Word 文档
+    name: BetterPrint.docx
+    description: Word 文档
+    mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    role: Viewer
+    rank: Alternate
   - ext: doc
-    name: Word 97-2003 文档
+    name: BetterPrint.doc
+    description: Word 97-2003 文档
+    mimeType: application/msword
+    role: Viewer
+    rank: Alternate
   - ext: xls
-    name: Excel 97-2003 表格
+    name: BetterPrint.xls
+    description: Excel 97-2003 表格
+    mimeType: application/vnd.ms-excel
+    role: Viewer
+    rank: Alternate
   - ext: xlsx
-    name: Excel 表格
+    name: BetterPrint.xlsx
+    description: Excel 表格
+    mimeType: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    role: Viewer
+    rank: Alternate
   - ext: ppt
-    name: PowerPoint 97-2003 演示
+    name: BetterPrint.ppt
+    description: PowerPoint 97-2003 演示
+    mimeType: application/vnd.ms-powerpoint
+    role: Viewer
+    rank: Alternate
   - ext: pptx
-    name: PowerPoint 演示
+    name: BetterPrint.pptx
+    description: PowerPoint 演示
+    mimeType: application/vnd.openxmlformats-officedocument.presentationml.presentation
+    role: Viewer
+    rank: Alternate
 win:
   target:
     - target: nsis
     - target: portable
+  extraResources:
+    - from: build/icon.ico
+      to: icon.ico
+    - from: resources/scripts/convert.ps1
+      to: scripts/convert.ps1
+    - from: resources/scripts/scan.ps1
+      to: scripts/scan.ps1
 nsis:
   oneClick: false
   perMachine: false
@@ -54,4 +85,7 @@ linux:
     - target: AppImage
   category: Utility
   artifactName: BetterPrint-${version}-${arch}-Linux.${ext}
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
 npmRebuild: false

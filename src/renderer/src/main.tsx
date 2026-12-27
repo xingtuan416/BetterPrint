@@ -1,12 +1,20 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import './styles/tokens.css'
-import './styles/app.css'
-import './styles/print.css'
+import './styles/base.css'
+import './styles/chrome.css'
+import './styles/grid.css'
+import './styles/panel.css'
+import './styles/overlays.css'
+import './styles/wizard.css'
+import './styles/scan.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 )

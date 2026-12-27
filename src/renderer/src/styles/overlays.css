@@ -1,0 +1,469 @@
+/* ============================================================
+   浮层体系 — 明亮打样桌打印预览、单页大图、提示与右键菜单
+   ============================================================ */
+
+/* ── 浮层基础 ───────────────────────────────────────────── */
+.overlay {
+  position: fixed;
+  top: var(--tb-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  animation: fadeIn 0.18s var(--ease);
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+}
+@keyframes popIn {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+}
+
+/* ── 明亮打样桌：打印预览 ───────────────────────────────── */
+.print-overlay {
+  background-color: var(--preview-bg);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.overlay-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 20px;
+  background: var(--glass);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.overlay-head .oh-info {
+  min-width: 0;
+}
+.overlay-head .oh-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--border-2);
+  flex: none;
+}
+.overlay-head .ob-btn.ob-back {
+  padding: 0 12px 0 9px;
+  color: var(--text);
+  font-weight: 600;
+}
+.overlay-head .oh-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.overlay-head .oh-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.1px;
+}
+.overlay-head .duplex-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.overlay-head .oh-sub {
+  font-size: 11.5px;
+  color: var(--text-2);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.overlay-head .spacer {
+  flex: 1;
+}
+.overlay-head .oh-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--r-m);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.overlay-head .oh-zoom input[type='range'] {
+  width: 104px;
+}
+.overlay-head .oh-zoom .oz-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.overlay-head .oh-zoom .oz-btn:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.overlay-head .ob-btn {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r-s);
+  font-size: 12.5px;
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-xs);
+  white-space: nowrap;
+  transition: all var(--dur) var(--ease);
+}
+.overlay-head .ob-btn:hover:not(:disabled) {
+  background: var(--panel);
+  border-color: var(--text-3);
+  color: var(--text);
+}
+.overlay-head .ob-btn.primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--on-primary);
+  font-weight: 650;
+  box-shadow: var(--shadow-1);
+}
+.overlay-head .ob-btn.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-2);
+}
+
+.preview-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 22px 28px 48px;
+}
+
+/* ── 纸张（打印面） ─────────────────────────────────────── */
+.sheet-wrap {
+  width: fit-content;
+  margin: 0 auto 22px;
+}
+.sheet-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-label .side-tag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.sheet-label .side-tag.back {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.sheet-label .blank-tag {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.sheet-scale {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff;
+  border: 1px solid rgba(24, 24, 22, 0.08);
+  box-shadow: var(--sheet-shadow);
+}
+.sheet {
+  position: relative;
+  background: #ffffff;
+  overflow: hidden;
+  transform-origin: top left;
+}
+.sheet .pg {
+  position: absolute;
+  overflow: hidden;
+}
+.sheet .pg img {
+  position: absolute;
+  display: block;
+}
+.sheet.grayscale .pg img {
+  filter: grayscale(1);
+}
+.sheet .pagenum {
+  position: absolute;
+  color: #000000;
+  font-family: var(--font-ui);
+  line-height: 1;
+  white-space: nowrap;
+  z-index: 5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ── 单页大图预览 ───────────────────────────────────────── */
+.preview-modal {
+  background: rgba(245, 245, 242, 0.84);
+  backdrop-filter: blur(14px);
+}
+:root[data-theme='dark'] .preview-modal {
+  background: rgba(16, 16, 15, 0.86);
+}
+.preview-modal .pm-body {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 92px 76px;
+  overflow: hidden;
+}
+.preview-modal .pm-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-3);
+  border-radius: 4px;
+  animation: popIn 0.2s var(--ease);
+}
+.preview-modal .pm-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-2);
+  transition: all var(--dur) var(--ease);
+}
+.preview-modal .pm-nav:hover {
+  color: var(--text);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.preview-modal .pm-nav.prev { left: 26px; }
+.preview-modal .pm-nav.next { right: 26px; }
+.preview-modal .pm-foot {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--border-2);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+}
+.preview-modal .pm-foot .pf-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border-2);
+}
+.preview-modal .pm-foot .pf-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-s);
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  transition: all var(--dur) var(--ease);
+}
+.preview-modal .pm-foot .pf-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.preview-modal .pm-foot .pf-btn.danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ── Toast / 导入进度 ───────────────────────────────────── */
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 38px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 14px;
+  border-radius: var(--r-m);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-left: 3px solid var(--accent);
+  box-shadow: var(--shadow-2);
+  font-size: 12.5px;
+  color: var(--text);
+  animation: toastIn 0.22s var(--ease);
+  line-height: 1.5;
+  word-break: break-all;
+}
+.toast.success { border-left-color: var(--ok); }
+.toast.error { border-left-color: var(--danger); }
+.toast.info { border-left-color: var(--accent); }
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(20px); }
+}
+.toast .t-icon {
+  flex: none;
+  margin-top: 2px;
+}
+.toast.success .t-icon { color: var(--ok); }
+.toast.error .t-icon { color: var(--danger); }
+.toast.info .t-icon { color: var(--accent); }
+.toast .t-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  margin: -2px -4px -2px 2px;
+}
+.toast .t-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.import-mask {
+  position: fixed;
+  top: var(--tb-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 260;
+  background: var(--backdrop);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+}
+.import-card {
+  width: 348px;
+  padding: 22px 24px;
+  border-radius: var(--r-l);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-3);
+  animation: popIn 0.2s var(--ease);
+}
+.import-card h3 {
+  margin: 0 0 5px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+.import-card .i-sub {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-bottom: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.import-card .bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.import-card .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.25s var(--ease);
+}
+
+/* ── 右键菜单 ───────────────────────────────────────────── */
+.ctx-menu {
+  position: fixed;
+  z-index: 320;
+  min-width: 176px;
+  padding: 5px;
+  border-radius: var(--r-m);
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-2);
+  animation: popIn 0.12s var(--ease);
+}
+.ctx-menu button {
+  width: 100%;
+  height: 31px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: left;
+  transition: background 0.1s var(--ease), color 0.1s var(--ease);
+}
+.ctx-menu button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ctx-menu button.danger {
+  color: var(--danger);
+}
+.ctx-menu button.danger:hover {
+  background: var(--danger-soft);
+}
+.ctx-menu .ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 8px;
+}
+.ctx-menu .kbd {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+}

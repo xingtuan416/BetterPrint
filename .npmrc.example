@@ -1,0 +1,14 @@
+# Optional npm registry mirror for mainland China developers.
+# Copy this file to `.npmrc` (gitignored) if needed:
+registry=https://registry.npmmirror.com/
+
+# Electron & electron-builder binary mirrors:
+# npm 11+ deprecates custom keys in `.npmrc` — configure via environment variables instead.
+#
+# PowerShell (Windows):
+#   $env:ELECTRON_MIRROR = "https://cdn.npmmirror.com/binaries/electron/"
+#   $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
+#
+# Bash / Zsh (macOS / Linux):
+#   export ELECTRON_MIRROR="https://cdn.npmmirror.com/binaries/electron/"
+#   export ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"

@@ -1,6 +1,18 @@
 /* ============================================================
-   打印介质样式 — 打印/导出时只输出打印预览中的纸张
+   独立隐藏打印窗口样式（print.html 专用）
    ============================================================ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: #ffffff;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+}
 
 .sheet,
 .sheet .pg img {
@@ -8,59 +20,41 @@
   print-color-adjust: exact;
 }
 
-@media print {
-  /* 只保留打印浮层内容 */
-  body.printing #root > *:not(.print-overlay) {
-    display: none !important;
-  }
+.sheet {
+  position: relative;
+  background: #ffffff;
+  overflow: hidden;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  break-after: page;
+  page-break-after: always;
+}
 
-  /* 向导卡片不参与打印输出 */
-  body.printing .print-overlay .wizard {
-    display: none !important;
-  }
+.sheet:last-of-type {
+  break-after: auto;
+  page-break-after: auto;
+}
 
-  body.printing .print-overlay {
-    position: static !important;
-    display: block !important;
-    background: none !important;
-    backdrop-filter: none !important;
-    animation: none !important;
-  }
+.sheet .pg {
+  position: absolute;
+  overflow: hidden;
+}
 
-  body.printing .print-overlay .overlay-head {
-    display: none !important;
-  }
+.sheet .pg img {
+  position: absolute;
+  display: block;
+}
 
-  body.printing .print-overlay .preview-scroll {
-    overflow: visible !important;
-    padding: 0 !important;
-    filter: none !important;
-  }
+.sheet.grayscale .pg img {
+  filter: grayscale(1);
+}
 
-  /* 灰度打印：由内联 filter 承担，此处恢复容器但不影响内容 */
-  body.printing .print-overlay .sheet-label {
-    display: none !important;
-  }
-
-  body.printing .print-overlay .sheet-scale {
-    width: auto !important;
-    height: auto !important;
-    overflow: visible !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-  }
-
-  body.printing .print-overlay .sheet {
-    transform: none !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    margin: 0 !important;
-    break-after: page;
-    page-break-after: always;
-  }
-
-  body.printing .print-overlay .sheet:last-of-type {
-    break-after: auto;
-    page-break-after: auto;
-  }
+.sheet .pagenum {
+  position: absolute;
+  color: #000000;
+  line-height: 1;
+  white-space: nowrap;
+  z-index: 5;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }

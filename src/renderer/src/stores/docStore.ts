@@ -1,46 +1,46 @@
 import { create } from 'zustand'
-import type { PageItem, SourceFile } from '../types'
 import { loadDocument } from '../engine/loaders'
+import { nextId, prunePdfSources, unpinPdfSource } from '../engine/loaders/store'
+import { computeReorderedPages } from '../features/pages/reorderPages'
+import type { PageItem, SourceFile } from '../types'
+import { createAssetGc } from './assetGc'
+import { enqueueDocTask, executeBatchImport, type DocSnapshot, type ImportItem, type ImportProgress } from './importService'
 import { useUiStore } from './uiStore'
 
-interface Snapshot {
-  sources: SourceFile[]
-  pages: PageItem[]
+export interface ScannedCommitPage {
+  url: string
+  wpx: number
+  hpx: number
+  wmm: number
+  hmm: number
+  rotation: PageItem['rotation']
+  size: number
 }
 
-interface ImportProgress {
-  label: string
-  current: number
-  total: number
-}
-
-interface DocState extends Snapshot {
+interface DocState extends DocSnapshot {
   selectedIds: string[]
-  /** 交换模式总开关 */
   swapMode: boolean
-  /** 交换模式：第一次点击记录的页面 */
   swapFirstId: string | null
-  /** 拖拽排序的落点指示 */
   dropTarget: { id: string; pos: 'before' | 'after' } | null
   lastSelectedId: string | null
   importing: ImportProgress | null
-  past: Snapshot[]
-  future: Snapshot[]
+  past: DocSnapshot[]
+  future: DocSnapshot[]
 
   importPaths(paths: string[]): Promise<void>
   importDroppedFiles(files: File[]): Promise<void>
+  importScannedPages(sourceName: string, items: ScannedCommitPage[]): void
   clearAll(): void
   removeSource(sourceId: string): void
   removePages(ids: string[]): void
   rotate(ids: string[], dir: 1 | -1): void
-  /** 进入交换模式：依次点选两页互换位置 */
   startSwapMode(): void
   exitSwapMode(): void
   handleSwapClick(pageId: string): void
   replacePage(pageId: string, file: File): Promise<void>
   insertAfter(anchorId: string | null, files: File[]): Promise<void>
   movePage(pageId: string, dir: -1 | 1): void
-  reorder(dragId: string, targetId: string, pos: 'before' | 'after'): void
+  reorder(dragIds: string | string[], targetId: string, pos: 'before' | 'after'): void
   moveToEdge(pageId: string, edge: 'start' | 'end'): void
   select(pageId: string, opts: { ctrl?: boolean; shift?: boolean; toggle?: boolean }): void
   selectAll(): void
@@ -51,31 +51,21 @@ interface DocState extends Snapshot {
 
 const HISTORY_LIMIT = 50
 
-/**
- * Blob URL 回收：页面位图只被「当前页面列表 + 撤销/重做历史」引用，
- * 每次状态变化后对比引用集合，释放不再被引用的位图，防止长会话内存增长。
- */
-function referencedUrls(state: { pages: PageItem[]; past: Snapshot[]; future: Snapshot[] }): Set<string> {
-  const refs = new Set<string>()
-  for (const p of state.pages) refs.add(p.url)
-  for (const snap of state.past) for (const p of snap.pages) refs.add(p.url)
-  for (const snap of state.future) for (const p of snap.pages) refs.add(p.url)
-  return refs
-}
-
-let knownBlobUrls: Set<string> | null = null
-
-
-function snapshot(state: DocState): Snapshot {
+function snapshot(state: DocState): DocSnapshot {
   return { sources: state.sources, pages: state.pages }
 }
 
-/** 深拷贝快照（页面位图 URL 是共享字符串，成本低） */
-function cloneSnapshot(s: Snapshot): Snapshot {
-  return {
-    sources: s.sources.map((x) => ({ ...x, pageIds: [...x.pageIds] })),
-    pages: s.pages.map((x) => ({ ...x }))
+function pushHistory(state: DocState): DocSnapshot[] {
+  return [...state.past, snapshot(state)].slice(-HISTORY_LIMIT)
+}
+
+function collectActiveSourceIds(st: DocState): Set<string> {
+  const activeIds = new Set<string>()
+  for (const p of st.pages) activeIds.add(p.sourceId)
+  for (const snap of [...st.past, ...st.future]) {
+    for (const p of snap.pages) activeIds.add(p.sourceId)
   }
+  return activeIds
 }
 
 export const useDocStore = create<DocState>((set, get) => ({
@@ -90,44 +80,108 @@ export const useDocStore = create<DocState>((set, get) => ({
   past: [],
   future: [],
 
-  // ── 导入 ────────────────────────────────────────────────
-  importPaths: async (paths) => {
-    if (paths.length === 0) return
-    const items: { name: string; path?: string; data: Uint8Array; size: number }[] = []
-    for (const p of paths) {
+  importPaths: (paths) => {
+    if (paths.length === 0) return Promise.resolve()
+    return enqueueDocTask(async () => {
+      set({ importing: { label: '正在读取文件…', current: 0, total: paths.length } })
+      const items: ImportItem[] = []
       try {
-        const res = await window.api.readFile(p)
-        items.push({ name: res.name, path: res.path, data: res.data, size: res.size })
-      } catch (err) {
-        useUiStore.getState().toast('error', `读取失败：${p}（${(err as Error).message}）`)
+        for (let i = 0; i < paths.length; i++) {
+          const p = paths[i]
+          set({ importing: { label: `正在读取 ${p.split(/[\\/]/).pop() ?? p}`, current: i, total: paths.length } })
+          try {
+            const res = await window.api.readFile(p)
+            items.push({ name: res.name, path: res.path, data: res.data, size: res.size })
+          } catch (err) {
+            useUiStore.getState().toast('error', `读取失败：${p}（${(err as Error).message}）`)
+          }
+        }
+        if (items.length === 0) {
+          set({ importing: null })
+          return
+        }
+        await executeBatchImport(set, get, items, HISTORY_LIMIT)
+      } finally {
+        if (get().importing) set({ importing: null })
       }
-    }
-    await importItems(set, get, items)
+    })
   },
 
-  importDroppedFiles: async (files) => {
-    const items: { name: string; path?: string; data: Uint8Array; size: number }[] = []
-    for (const f of files) {
+  importDroppedFiles: (files) => {
+    if (files.length === 0) return Promise.resolve()
+    return enqueueDocTask(async () => {
+      set({ importing: { label: '正在读取拖入文件…', current: 0, total: files.length } })
+      const items: ImportItem[] = []
       try {
-        const data = new Uint8Array(await f.arrayBuffer())
-        items.push({ name: f.name, path: window.api.pathForFile(f) || undefined, data, size: f.size })
-      } catch (err) {
-        useUiStore.getState().toast('error', `读取失败：${f.name}（${(err as Error).message}）`)
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          set({ importing: { label: `正在读取 ${f.name}`, current: i, total: files.length } })
+          try {
+            const data = new Uint8Array(await f.arrayBuffer())
+            items.push({ name: f.name, path: window.api.pathForFile(f) || undefined, data, size: f.size })
+          } catch (err) {
+            useUiStore.getState().toast('error', `读取失败：${f.name}（${(err as Error).message}）`)
+          }
+        }
+        if (items.length === 0) {
+          set({ importing: null })
+          return
+        }
+        await executeBatchImport(set, get, items, HISTORY_LIMIT)
+      } finally {
+        if (get().importing) set({ importing: null })
       }
+    })
+  },
+
+  importScannedPages: (sourceName, items) => {
+    if (items.length === 0) return
+    const state = get()
+    const wasEmpty = state.pages.length === 0
+    const sourceId = nextId('src')
+    const newPages: PageItem[] = items.map((it, idx) => ({
+      id: nextId('pg'),
+      sourceId,
+      sourcePage: idx + 1,
+      kind: 'image',
+      rotation: it.rotation,
+      url: it.url,
+      wpx: it.wpx,
+      hpx: it.hpx,
+      wmm: it.wmm,
+      hmm: it.hmm
+    }))
+    const totalSize = items.reduce((sum, it) => sum + it.size, 0)
+    const source: SourceFile = {
+      id: sourceId,
+      name: sourceName,
+      kind: 'image',
+      size: totalSize,
+      pageIds: newPages.map((p) => p.id)
     }
-    await importItems(set, get, items)
+    set({
+      past: pushHistory(state),
+      future: [],
+      sources: [...state.sources, source],
+      pages: [...state.pages, ...newPages],
+      selectedIds: newPages.map((p) => p.id),
+      lastSelectedId: newPages[newPages.length - 1]?.id ?? null
+    })
+    const ui = useUiStore.getState()
+    ui.toast('success', `已导入扫描文档（共 ${newPages.length} 页）`)
+    if (wasEmpty && ui.appPrefs.autoWizard) ui.openPrintPreview(true)
   },
 
   clearAll: () => {
     const state = get()
     if (state.pages.length === 0) return
-    const s = snapshot(state)
     set({
-      past: [...state.past, s].slice(-HISTORY_LIMIT),
+      past: pushHistory(state),
       future: [],
       sources: [],
       pages: [],
       selectedIds: [],
+      swapMode: false,
       swapFirstId: null,
       lastSelectedId: null
     })
@@ -138,52 +192,69 @@ export const useDocStore = create<DocState>((set, get) => ({
     const state = get()
     const source = state.sources.find((x) => x.id === sourceId)
     if (!source) return
-    const s = snapshot(state)
+    const remainingPages = state.pages.filter((p) => p.sourceId !== sourceId)
+    const removedFirst = Boolean(state.swapFirstId && source.pageIds.includes(state.swapFirstId))
+    const canSwap = remainingPages.length >= 2
     set({
-      past: [...state.past, s].slice(-HISTORY_LIMIT),
+      past: pushHistory(state),
       future: [],
       sources: state.sources.filter((x) => x.id !== sourceId),
-      pages: state.pages.filter((p) => p.sourceId !== sourceId),
-      selectedIds: state.selectedIds.filter((id) => !source.pageIds.includes(id))
+      pages: remainingPages,
+      selectedIds: state.selectedIds.filter((id) => !source.pageIds.includes(id)),
+      swapMode: canSwap ? state.swapMode : false,
+      swapFirstId: canSwap && !removedFirst ? state.swapFirstId : null
     })
   },
 
-  // ── 编辑 ────────────────────────────────────────────────
   removePages: (ids) => {
     const state = get()
     if (ids.length === 0) return
-    const s = snapshot(state)
     const idSet = new Set(ids)
-    set({
-      past: [...state.past, s].slice(-HISTORY_LIMIT),
-      future: [],
-      pages: state.pages.filter((p) => !idSet.has(p.id)),
-      selectedIds: state.selectedIds.filter((id) => !idSet.has(id)),
-      swapFirstId: state.swapFirstId && idSet.has(state.swapFirstId) ? null : state.swapFirstId
-    })
-    // 同步来源文件的 pageIds
-    const sources = get().sources
+    const sources = state.sources
       .map((src) => ({ ...src, pageIds: src.pageIds.filter((id) => !idSet.has(id)) }))
       .filter((src) => src.pageIds.length > 0)
-    set({ sources })
+    const remainingPages = state.pages.filter((p) => !idSet.has(p.id))
+    const canSwap = remainingPages.length >= 2
+    set({
+      past: pushHistory(state),
+      future: [],
+      sources,
+      pages: remainingPages,
+      selectedIds: state.selectedIds.filter((id) => !idSet.has(id)),
+      swapMode: canSwap ? state.swapMode : false,
+      swapFirstId: canSwap && state.swapFirstId && !idSet.has(state.swapFirstId) ? state.swapFirstId : null
+    })
   },
 
   rotate: (ids, dir) => {
     const state = get()
     if (ids.length === 0) return
-    const s = snapshot(state)
     const idSet = new Set(ids)
+    const nextPages: PageItem[] = []
+    for (const p of state.pages) {
+      if (idSet.has(p.id)) {
+        nextPages.push({
+          ...p,
+          rotation: ((((p.rotation + dir * 90) % 360) + 360) % 360) as PageItem['rotation']
+        })
+      } else {
+        nextPages.push(p)
+      }
+    }
     set({
-      past: [...state.past, s].slice(-HISTORY_LIMIT),
+      past: pushHistory(state),
       future: [],
-      pages: state.pages.map((p) =>
-        idSet.has(p.id) ? { ...p, rotation: (((p.rotation + dir * 90) % 360 + 360) % 360) as PageItem['rotation'] } : p
-      )
+      pages: nextPages
     })
   },
 
-  startSwapMode: () => set({ swapMode: true, swapFirstId: null, selectedIds: [] }),
-
+  startSwapMode: () => {
+    if (get().pages.length < 2) {
+      useUiStore.getState().toast('info', '至少需要 2 页才能使用两页互换')
+      return
+    }
+    set({ swapMode: true, swapFirstId: null, selectedIds: [] })
+  },
   exitSwapMode: () => set({ swapMode: false, swapFirstId: null }),
 
   handleSwapClick: (pageId) => {
@@ -197,96 +268,146 @@ export const useDocStore = create<DocState>((set, get) => ({
       return
     }
     if (state.swapFirstId === pageId) {
-      set({ swapFirstId: null })
+      set({ swapFirstId: null, selectedIds: [] })
       return
     }
-    // 执行互换
-    const s = snapshot(state)
     const pages = [...state.pages]
     const a = pages.findIndex((p) => p.id === state.swapFirstId)
     const b = pages.findIndex((p) => p.id === pageId)
-    if (a === -1 || b === -1) return
+    if (b === -1) return
+    if (a === -1) {
+      // 首选页若已失效，自动将本次点击页作为新的首个待互换页
+      set({ swapFirstId: pageId, selectedIds: [pageId], lastSelectedId: pageId })
+      return
+    }
     ;[pages[a], pages[b]] = [pages[b], pages[a]]
     set({
-      past: [...state.past, s].slice(-HISTORY_LIMIT),
+      past: pushHistory(state),
       future: [],
       pages,
       swapFirstId: null,
       selectedIds: []
     })
-    useUiStore.getState().toast('success', '页面交换完成（交换模式仍开启，可继续）')
+    useUiStore.getState().toast('success', '两页位置已互换（可继续点选下一组，按 Esc 退出）')
   },
 
-  replacePage: async (pageId, file) => {
-    const state = get()
-    const index = state.pages.findIndex((p) => p.id === pageId)
-    if (index === -1) return
-    try {
-      const data = new Uint8Array(await file.arrayBuffer())
-      const { kind, pages: newPages } = await loadDocument(file.name, data, {
-        officeConvert: useUiStore.getState().appPrefs.useOfficeConvert
-      })
-      const replacement = newPages[0]
-      const source: SourceFile = {
-        id: replacement.sourceId,
-        name: file.name,
-        kind,
-        size: file.size,
-        pageIds: [state.pages[index].id]
-      }
-      const s = snapshot(state)
-      const pages = [...state.pages]
-      pages[index] = { ...state.pages[index], ...replacement, id: state.pages[index].id }
-      set({
-        past: [...state.past, s].slice(-HISTORY_LIMIT),
-        future: [],
-        pages,
-        sources: [...state.sources, source]
-      })
-      useUiStore.getState().toast('success', `已用「${file.name}」替换该页`)
-    } catch (err) {
-      useUiStore.getState().toast('error', `替换失败：${(err as Error).message}`)
-    }
-  },
-
-  insertAfter: async (anchorId, files) => {
-    const state = get()
-    try {
-      const items: { name: string; data: Uint8Array }[] = []
-      for (const f of files) {
-        items.push({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })
-      }
-      const s = snapshot(state)
-      const newSources: SourceFile[] = []
-      const newPages: PageItem[] = []
-      for (const item of items) {
-        const { kind, pages } = await loadDocument(item.name, item.data, {
+  replacePage: (pageId, file) =>
+    enqueueDocTask(async () => {
+      if (!get().pages.some((p) => p.id === pageId)) return
+      set({ importing: { label: `正在载入替换页 ${file.name}`, current: 0, total: 1 } })
+      let pinnedSourceId: string | null = null
+      try {
+        const data = new Uint8Array(await file.arrayBuffer())
+        const { kind, pages: newPages } = await loadDocument(file.name, data, {
           officeConvert: useUiStore.getState().appPrefs.useOfficeConvert
         })
-        newSources.push({
-          id: pages[0].sourceId,
-          name: item.name,
-          kind,
-          size: 0,
-          pageIds: pages.map((p) => p.id)
+        if (newPages.length === 0) throw new Error('未解析到可替换的页面')
+        const replacement = newPages[0]
+        if (kind === 'pdf') pinnedSourceId = replacement.sourceId
+        for (let i = 1; i < newPages.length; i++) {
+          URL.revokeObjectURL(newPages[i].url)
+        }
+
+        let replaced = false
+        set((cur) => {
+          const index = cur.pages.findIndex((p) => p.id === pageId)
+          if (index === -1) return { importing: null }
+          replaced = true
+          const targetPage = cur.pages[index]
+          const source: SourceFile = {
+            id: replacement.sourceId,
+            name: file.name,
+            kind,
+            size: file.size,
+            pageIds: [targetPage.id]
+          }
+          const updatedSources = cur.sources
+            .map((src) => ({ ...src, pageIds: src.pageIds.filter((id) => id !== targetPage.id) }))
+            .filter((src) => src.pageIds.length > 0)
+          const pages = [...cur.pages]
+          pages[index] = { ...targetPage, ...replacement, id: targetPage.id }
+          return {
+            past: pushHistory(cur),
+            future: [],
+            pages,
+            sources: [...updatedSources, source],
+            importing: null
+          }
         })
-        newPages.push(...pages)
+
+        if (!replaced) {
+          URL.revokeObjectURL(replacement.url)
+          if (pinnedSourceId) {
+            unpinPdfSource(pinnedSourceId)
+            pinnedSourceId = null
+          }
+          prunePdfSources(collectActiveSourceIds(get()))
+          return
+        }
+        useUiStore.getState().toast('success', `已用「${file.name}」替换该页`)
+      } catch (err) {
+        useUiStore.getState().toast('error', `替换失败：${(err as Error).message}`)
+      } finally {
+        if (pinnedSourceId) unpinPdfSource(pinnedSourceId)
+        if (get().importing) set({ importing: null })
       }
-      const anchorIndex = anchorId ? state.pages.findIndex((p) => p.id === anchorId) : state.pages.length - 1
-      const insertAt = anchorIndex + 1
-      const pages = [...state.pages]
-      pages.splice(insertAt, 0, ...newPages)
-      set({
-        past: [...state.past, s].slice(-HISTORY_LIMIT),
-        future: [],
-        pages,
-        sources: [...state.sources, ...newSources],
-        selectedIds: newPages.map((p) => p.id)
-      })
-      useUiStore.getState().toast('success', `已插入 ${newPages.length} 页`)
-    } catch (err) {
-      useUiStore.getState().toast('error', `插入失败：${(err as Error).message}`)
-    }
+    }),
+
+  insertAfter: (anchorId, files) => {
+    if (files.length === 0) return Promise.resolve()
+    return enqueueDocTask(async () => {
+      set({ importing: { label: '准备插入页面…', current: 0, total: files.length } })
+      const newSources: SourceFile[] = []
+      const newPages: PageItem[] = []
+      const pinnedIds: string[] = []
+      try {
+        const officeConvert = useUiStore.getState().appPrefs.useOfficeConvert
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i]
+          set({ importing: { label: `正在载入 ${f.name}`, current: i, total: files.length } })
+          const data = new Uint8Array(await f.arrayBuffer())
+          const { kind, pages } = await loadDocument(f.name, data, { officeConvert })
+          if (pages.length === 0) continue
+          if (kind === 'pdf') pinnedIds.push(pages[0].sourceId)
+          newSources.push({
+            id: pages[0].sourceId,
+            name: f.name,
+            kind,
+            size: f.size,
+            pageIds: pages.map((p) => p.id)
+          })
+          newPages.push(...pages)
+        }
+        if (newPages.length === 0) {
+          set({ importing: null })
+          return
+        }
+        set((cur) => {
+          const anchorIndex = anchorId ? cur.pages.findIndex((p) => p.id === anchorId) : cur.pages.length - 1
+          const insertPos = anchorIndex === -1 ? cur.pages.length : anchorIndex + 1
+          const pages = [...cur.pages]
+          pages.splice(insertPos, 0, ...newPages)
+          return {
+            past: pushHistory(cur),
+            future: [],
+            pages,
+            sources: [...cur.sources, ...newSources],
+            selectedIds: newPages.map((p) => p.id),
+            importing: null
+          }
+        })
+        useUiStore.getState().toast('success', `已插入 ${newPages.length} 页`)
+      } catch (err) {
+        for (const p of newPages) URL.revokeObjectURL(p.url)
+        for (const sid of pinnedIds) unpinPdfSource(sid)
+        pinnedIds.length = 0
+        prunePdfSources(collectActiveSourceIds(get()))
+        useUiStore.getState().toast('error', `插入失败：${(err as Error).message}`)
+      } finally {
+        for (const sid of pinnedIds) unpinPdfSource(sid)
+        if (get().importing) set({ importing: null })
+      }
+    })
   },
 
   movePage: (pageId, dir) => {
@@ -294,40 +415,40 @@ export const useDocStore = create<DocState>((set, get) => ({
     const index = state.pages.findIndex((p) => p.id === pageId)
     const target = index + dir
     if (index === -1 || target < 0 || target >= state.pages.length) return
-    const s = snapshot(state)
     const pages = [...state.pages]
     ;[pages[index], pages[target]] = [pages[target], pages[index]]
-    set({ past: [...state.past, s].slice(-HISTORY_LIMIT), future: [], pages })
+    set({ past: pushHistory(state), future: [], pages })
   },
 
-  reorder: (dragId, targetId, pos) => {
+  reorder: (dragIds, targetId, pos) => {
     const state = get()
-    if (dragId === targetId) return
-    const from = state.pages.findIndex((p) => p.id === dragId)
-    if (from === -1) return
-    const s = snapshot(state)
-    const pages = [...state.pages]
-    const [moved] = pages.splice(from, 1)
-    let to = pages.findIndex((p) => p.id === targetId)
-    if (to === -1) return
-    if (pos === 'after') to += 1
-    pages.splice(to, 0, moved)
-    set({ past: [...state.past, s].slice(-HISTORY_LIMIT), future: [], pages, dropTarget: null })
+    const ids = Array.isArray(dragIds) ? dragIds : [dragIds]
+    const next = computeReorderedPages(state.pages, ids, targetId, pos)
+    if (!next || next.every((p, i) => p.id === state.pages[i].id)) {
+      if (state.dropTarget) set({ dropTarget: null })
+      return
+    }
+    set({
+      past: pushHistory(state),
+      future: [],
+      pages: next,
+      dropTarget: null,
+      selectedIds: ids.length > 1 ? ids : state.selectedIds
+    })
   },
 
   moveToEdge: (pageId, edge) => {
     const state = get()
     const index = state.pages.findIndex((p) => p.id === pageId)
     if (index === -1) return
-    const s = snapshot(state)
+    if ((edge === 'start' && index === 0) || (edge === 'end' && index === state.pages.length - 1)) return
     const pages = [...state.pages]
     const [moved] = pages.splice(index, 1)
     if (edge === 'start') pages.unshift(moved)
     else pages.push(moved)
-    set({ past: [...state.past, s].slice(-HISTORY_LIMIT), future: [], pages })
+    set({ past: pushHistory(state), future: [], pages })
   },
 
-  // ── 选择 ────────────────────────────────────────────────
   select: (pageId, opts) => {
     const state = get()
     if (opts.shift && state.lastSelectedId) {
@@ -335,8 +456,7 @@ export const useDocStore = create<DocState>((set, get) => ({
       const b = state.pages.findIndex((p) => p.id === pageId)
       if (a !== -1 && b !== -1) {
         const [lo, hi] = a < b ? [a, b] : [b, a]
-        const range = state.pages.slice(lo, hi + 1).map((p) => p.id)
-        set({ selectedIds: range })
+        set({ selectedIds: state.pages.slice(lo, hi + 1).map((p) => p.id) })
         return
       }
     }
@@ -348,7 +468,6 @@ export const useDocStore = create<DocState>((set, get) => ({
       })
       return
     }
-    // 普通点击：若该页是当前唯一选中页，则再次点击取消选择
     if (opts.toggle && state.selectedIds.length === 1 && state.selectedIds[0] === pageId) {
       set({ selectedIds: [], lastSelectedId: null })
       return
@@ -359,17 +478,19 @@ export const useDocStore = create<DocState>((set, get) => ({
   selectAll: () => set({ selectedIds: get().pages.map((p) => p.id) }),
   clearSelection: () => set({ selectedIds: [] }),
 
-  // ── 撤销/重做 ───────────────────────────────────────────
   undo: () => {
     const state = get()
     const prev = state.past[state.past.length - 1]
     if (!prev) return
+    const kept = new Set(state.selectedIds)
+    const canSwap = prev.pages.length >= 2
     set({
       past: state.past.slice(0, -1),
       future: [...state.future, snapshot(state)].slice(-HISTORY_LIMIT),
       sources: prev.sources,
       pages: prev.pages,
-      selectedIds: prev.pages.filter((p) => state.selectedIds.some((s0) => s0 === p.id)).map((p) => p.id),
+      selectedIds: prev.pages.filter((p) => kept.has(p.id)).map((p) => p.id),
+      swapMode: canSwap ? state.swapMode : false,
       swapFirstId: null
     })
   },
@@ -378,106 +499,18 @@ export const useDocStore = create<DocState>((set, get) => ({
     const state = get()
     const next = state.future[state.future.length - 1]
     if (!next) return
+    const kept = new Set(state.selectedIds)
+    const canSwap = next.pages.length >= 2
     set({
       future: state.future.slice(0, -1),
-      past: [...state.past, snapshot(state)].slice(-HISTORY_LIMIT),
+      past: pushHistory(state),
       sources: next.sources,
       pages: next.pages,
-      selectedIds: [],
+      selectedIds: next.pages.filter((p) => kept.has(p.id)).map((p) => p.id),
+      swapMode: canSwap ? state.swapMode : false,
       swapFirstId: null
     })
   }
 }))
 
-/** 导入公共实现（对话框 / 拖拽共用） */
-async function importItems(
-  set: (partial: Partial<DocState>) => void,
-  get: () => DocState,
-  items: { name: string; path?: string; data: Uint8Array; size: number }[]
-): Promise<void> {
-  if (items.length === 0) return
-  const ui = useUiStore.getState()
-  const state = get()
-  /** 导入前任务是否为空（决定导入后是否自动弹向导） */
-  const wasEmpty = state.pages.length === 0
-  const officeConvert = ui.appPrefs.useOfficeConvert
-
-  // 重复导入检测（路径+大小）
-  const dupSet = new Set(
-    state.sources.filter((s0) => s0.path && items.some((it) => it.path === s0.path && it.size === s0.size)).map((s0) => s0.path)
-  )
-  const fresh = items.filter((it) => !(it.path && dupSet.has(it.path)))
-  if (fresh.length === 0) {
-    ui.toast('info', '所选文件已在当前任务中，未重复导入')
-    return
-  }
-
-  set({ importing: { label: '准备导入…', current: 0, total: fresh.length } })
-  const s = snapshot(state)
-  const past = [...state.past, s].slice(-HISTORY_LIMIT)
-  const sources = [...state.sources]
-  const pages = [...state.pages]
-  const addedSources: SourceFile[] = []
-  const addedPages: PageItem[] = []
-  const failed: string[] = []
-
-  for (let i = 0; i < fresh.length; i++) {
-    const item = fresh[i]
-    // doc/xls/ppt 及开启精确渲染的 docx 需要本机组件转换，耗时较长
-    const needsConvert = /\.(doc|xls|xlsx|ppt|pptx)$/i.test(item.name) || (/\.docx$/i.test(item.name) && officeConvert)
-    set({
-      importing: {
-        label: needsConvert ? `正在调用本机 Office/WPS 转换 ${item.name}（可能需要数十秒）` : `正在渲染 ${item.name}`,
-        current: i,
-        total: fresh.length
-      }
-    })
-    try {
-      const { kind, pages: filePages } = await loadDocument(item.name, item.data, { officeConvert })
-      const source: SourceFile = {
-        id: filePages[0].sourceId,
-        name: item.name,
-        path: item.path,
-        kind,
-        size: item.size,
-        pageIds: filePages.map((p) => p.id)
-      }
-      addedSources.push(source)
-      addedPages.push(...filePages)
-      sources.push(source)
-      pages.push(...filePages)
-      if (item.path) ui.addRecent(item.path, item.name)
-    } catch (err) {
-      failed.push(`${item.name}：${(err as Error).message}`)
-    }
-  }
-
-  set({
-    past,
-    future: [],
-    sources,
-    pages,
-    importing: null,
-    selectedIds: addedPages.length > 0 && state.pages.length === 0 ? addedPages.map((p) => p.id) : state.selectedIds
-  })
-
-  if (addedPages.length > 0) {
-    const fileCount = addedSources.length
-    ui.toast('success', `已导入 ${fileCount} 个文件，共 ${addedPages.length} 页`)
-    // 拖入即向导：空任务首次导入后直接进入双面向导
-    if (wasEmpty && ui.appPrefs.autoWizard) ui.openPrintPreview(true)
-  }
-  for (const msg of failed) ui.toast('error', msg)
-  if (dupSet.size > 0) ui.toast('info', `${dupSet.size} 个文件已在任务中，已跳过`)
-}
-
-// 状态订阅：统一做 Blob 回收（选择等无关变化时集合不变，开销可忽略）
-useDocStore.subscribe((state) => {
-  const refs = referencedUrls(state)
-  if (knownBlobUrls) {
-    for (const url of knownBlobUrls) {
-      if (!refs.has(url)) URL.revokeObjectURL(url)
-    }
-  }
-  knownBlobUrls = refs
-})
+useDocStore.subscribe(createAssetGc())

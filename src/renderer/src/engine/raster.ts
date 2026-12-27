@@ -38,8 +38,9 @@ export function createWhiteCanvas(w: number, h: number): HTMLCanvasElement {
   return canvas
 }
 
-/** 按目标长边计算缩放系数（限制在 1~4 之间） */
+/** 按目标长边计算缩放系数（超大 CAD 图纸或超长 .docx 允许降采样至 0.1 以上防止画布 OOM，小页面上限 4x） */
 export function scaleForTarget(longEdge: number): number {
+  if (!Number.isFinite(longEdge) || longEdge <= 0) return 1
   const ratio = TARGET_LONG_EDGE / longEdge
-  return Math.min(4, Math.max(1, ratio))
+  return Math.min(4, Math.max(0.1, ratio))
 }

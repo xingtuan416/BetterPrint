@@ -1,66 +1,74 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { IPC, type AppApi, type AppMenuAction } from '../shared/ipc'
 
-const api = {
+const api: AppApi = {
+  platform: process.platform,
+
   // 窗口控制
-  minimize: (): void => ipcRenderer.send('win:minimize'),
-  toggleMaximize: (): void => ipcRenderer.send('win:maximize'),
-  close: (): void => ipcRenderer.send('win:close'),
-  isMaximized: (): Promise<boolean> => ipcRenderer.invoke('win:isMaximized'),
-  onWindowState: (cb: (maximized: boolean) => void): (() => void) => {
+  minimize: () => ipcRenderer.send(IPC.WIN_MINIMIZE),
+  toggleMaximize: () => ipcRenderer.send(IPC.WIN_MAXIMIZE),
+  close: () => ipcRenderer.send(IPC.WIN_CLOSE),
+  isMaximized: () => ipcRenderer.invoke(IPC.WIN_IS_MAXIMIZED),
+  onWindowState: (cb) => {
     const listener = (_e: unknown, maximized: boolean): void => cb(maximized)
-    ipcRenderer.on('win:state', listener)
-    return () => ipcRenderer.removeListener('win:state', listener)
+    ipcRenderer.on(IPC.WIN_STATE, listener)
+    return () => ipcRenderer.removeListener(IPC.WIN_STATE, listener)
+  },
+  onFullscreenChange: (cb) => {
+    const listener = (_e: unknown, fullscreen: boolean): void => cb(fullscreen)
+    ipcRenderer.on(IPC.WIN_FULLSCREEN, listener)
+    return () => ipcRenderer.removeListener(IPC.WIN_FULLSCREEN, listener)
+  },
+  onMenuAction: (cb) => {
+    const listener = (_e: unknown, action: AppMenuAction): void => cb(action)
+    ipcRenderer.on(IPC.APP_MENU_ACTION, listener)
+    return () => ipcRenderer.removeListener(IPC.APP_MENU_ACTION, listener)
   },
 
   // 文档
-  openFiles: (): Promise<string[]> => ipcRenderer.invoke('dialog:openFiles'),
-  pathForFile: (file: File): string => {
+  openFiles: () => ipcRenderer.invoke(IPC.DIALOG_OPEN_FILES),
+  pathForFile: (file) => {
     try {
-      return webUtils.getPathForFile(file)
+      const p = webUtils.getPathForFile(file)
+      if (p) ipcRenderer.send(IPC.FILE_AUTHORIZE_DROP, p)
+      return p
     } catch {
       return ''
     }
   },
-  readFile: (path: string): Promise<{ name: string; path: string; size: number; data: Uint8Array }> =>
-    ipcRenderer.invoke('file:read', path),
-  detectConverters: (): Promise<{
-    word: boolean
-    excel: boolean
-    powerPoint: boolean
-    wpsWriter: boolean
-    wpsSpreadsheet: boolean
-    wpsPresentation: boolean
-    libreOffice: boolean
-  }> => ipcRenderer.invoke('convert:detect'),
-  convertToPdfBuffer: (name: string, data: Uint8Array): Promise<{ data: Uint8Array }> =>
-    ipcRenderer.invoke('convert:toPdfBuffer', name, data),
-  onOpenFiles: (cb: (paths: string[]) => void): (() => void) => {
+  readFile: (path) => ipcRenderer.invoke(IPC.FILE_READ, path),
+  convertToPdfBuffer: (name, data) => ipcRenderer.invoke(IPC.CONVERT_TO_PDF_BUFFER, name, data),
+  takeOpenFiles: () => ipcRenderer.invoke(IPC.APP_TAKE_OPEN_FILES),
+  onOpenFiles: (cb) => {
     const listener = (_e: unknown, paths: string[]): void => cb(paths)
-    ipcRenderer.on('app:openFiles', listener)
-    return () => ipcRenderer.removeListener('app:openFiles', listener)
+    ipcRenderer.on(IPC.APP_OPEN_FILES, listener)
+    return () => ipcRenderer.removeListener(IPC.APP_OPEN_FILES, listener)
   },
 
   // 打印与导出
-  listPrinters: (): Promise<{ name: string; description: string; status: number; isDefault: boolean }[]> =>
-    ipcRenderer.invoke('printers:list'),
-  printSilent: (options: { deviceName?: string; copies?: number }): Promise<boolean> =>
-    ipcRenderer.invoke('print:silent', options),
-  print: (options: { copies?: number }): Promise<boolean> => ipcRenderer.invoke('print:print', options),
-  onPrintDone: (cb: (result: { success: boolean; reason?: string }) => void): (() => void) => {
-    const listener = (_e: unknown, result: { success: boolean; reason?: string }): void => cb(result)
-    ipcRenderer.on('print:done', listener)
-    return () => ipcRenderer.removeListener('print:done', listener)
-  },
-  exportPDF: (suggestedName: string): Promise<{ canceled: boolean; path?: string }> =>
-    ipcRenderer.invoke('print:exportPDF', suggestedName),
+  listPrinters: () => ipcRenderer.invoke(IPC.PRINTERS_LIST),
+  stagePrintImages: (stageId, images) => ipcRenderer.invoke(IPC.PRINT_STAGE_IMAGES, stageId, images),
+  releasePrintStage: (stageId) => ipcRenderer.invoke(IPC.PRINT_RELEASE_STAGE, stageId),
+  printSheets: (options) => ipcRenderer.invoke(IPC.PRINT_SHEETS, options),
+  exportRasterPdf: (suggestedName, payload) =>
+    ipcRenderer.invoke(IPC.PRINT_EXPORT_RASTER_PDF, suggestedName, payload),
+  exportSavePdf: (suggestedName, bytes) => ipcRenderer.invoke(IPC.EXPORT_SAVE_PDF, suggestedName, bytes),
+
+  // 扫描仪
+  listScanners: () => ipcRenderer.invoke(IPC.SCAN_LIST_DEVICES),
+  scanAcquire: (options) => ipcRenderer.invoke(IPC.SCAN_ACQUIRE, options),
+  scanReadPage: (jobId, index) => ipcRenderer.invoke(IPC.SCAN_READ_PAGE, jobId, index),
+  scanReleaseJob: (jobId) => ipcRenderer.invoke(IPC.SCAN_RELEASE_JOB, jobId),
+  scanCancel: () => ipcRenderer.invoke(IPC.SCAN_CANCEL),
 
   // 设置
-  loadSettings: (): Promise<unknown> => ipcRenderer.invoke('settings:load'),
-  saveSettings: (settings: unknown): Promise<boolean> => ipcRenderer.invoke('settings:save', settings),
+  loadSettings: () => ipcRenderer.invoke(IPC.SETTINGS_LOAD),
+  saveSettings: (settings) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, settings),
 
-  // 其他
-  showItem: (path: string): Promise<boolean> => ipcRenderer.invoke('shell:showItem', path),
-  appInfo: (): Promise<{ version: string; platform: string }> => ipcRenderer.invoke('app:info')
+  // 系统
+  openUrl: (url) => ipcRenderer.invoke(IPC.SHELL_OPEN_URL, url),
+  checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATE_CHECK),
+  appInfo: () => ipcRenderer.invoke(IPC.APP_INFO)
 }
 
 contextBridge.exposeInMainWorld('api', api)

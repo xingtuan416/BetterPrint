@@ -2,7 +2,11 @@ import { toCanvas } from 'html-to-image'
 import { renderAsync } from 'docx-preview'
 import type { PageItem } from '../../types'
 import { canvasToBitmap, createWhiteCanvas, MM_PER_INCH, scaleForTarget } from '../raster'
-import { nextId } from './pdf'
+import { nextId } from './store'
+
+/** 1×1 透明 PNG 占位图：防止外链或失效图片被 CSP 拦截后导致 html-to-image 抛出原始 Event 中断整个文档加载 */
+const TRANSPARENT_PNG_PLACEHOLDER =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 /** 加载 Word(.docx)：docx-preview 分页渲染后栅格化每一页 */
 export async function loadDocxPages(data: Uint8Array): Promise<PageItem[]> {
@@ -29,33 +33,45 @@ export async function loadDocxPages(data: Uint8Array): Promise<PageItem[]> {
 
     for (let i = 0; i < sections.length; i++) {
       const sec = sections[i]
-      // docx-preview 以 96DPI 渲染，页面尺寸由内联样式给出
-      const layoutW = parseFloat(sec.style.width) || 794
-      const layoutH = parseFloat(sec.style.height) || 1123
+      const rect = sec.getBoundingClientRect()
+      const layoutW = rect.width > 10 ? rect.width : 794
+      const layoutH = rect.height > 10 ? rect.height : 1123
 
-      const canvas = createWhiteCanvas(layoutW, layoutH)
       const snapshot = await toCanvas(sec, {
         pixelRatio: scaleForTarget(Math.max(layoutW, layoutH)),
         backgroundColor: '#ffffff',
-        cacheBust: true
+        cacheBust: false,
+        skipFonts: true,
+        imagePlaceholder: TRANSPARENT_PNG_PLACEHOLDER
       })
-      const ctx = canvas.getContext('2d')!
-      ctx.drawImage(snapshot, 0, 0, canvas.width, canvas.height)
-      const bitmap = await canvasToBitmap(canvas)
-
-      pages.push({
-        id: nextId('pg'),
-        sourceId,
-        sourcePage: i + 1,
-        kind: 'docx',
-        rotation: 0,
-        url: bitmap.url,
-        wpx: bitmap.wpx,
-        hpx: bitmap.hpx,
-        wmm: (layoutW * MM_PER_INCH) / 96,
-        hmm: (layoutH * MM_PER_INCH) / 96
-      })
+      const canvas = createWhiteCanvas(snapshot.width, snapshot.height)
+      try {
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(snapshot, 0, 0)
+        const bitmap = await canvasToBitmap(canvas)
+        pages.push({
+          id: nextId('pg'),
+          sourceId,
+          sourcePage: i + 1,
+          kind: 'docx',
+          rotation: 0,
+          url: bitmap.url,
+          wpx: bitmap.wpx,
+          hpx: bitmap.hpx,
+          wmm: (layoutW * MM_PER_INCH) / 96,
+          hmm: (layoutH * MM_PER_INCH) / 96
+        })
+      } finally {
+        snapshot.width = 0
+        snapshot.height = 0
+        canvas.width = 0
+        canvas.height = 0
+      }
     }
+  } catch (err) {
+    for (const p of pages) URL.revokeObjectURL(p.url)
+    if (err instanceof Error) throw err
+    throw new Error('Word 页面栅格化失败（可能包含无法加载的外部图片）', { cause: err })
   } finally {
     container.remove()
   }
